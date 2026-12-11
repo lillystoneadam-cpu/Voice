@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phrase machine</title>
+<meta name="claude:search" content="A random phrase generator that reads phrases aloud in 20 original character voices, such as a movie trailer narrator, a posh butler, a robot and a pirate. Type your own phrases or add your own words to the generator, adjust pitch and speed, and save favourites. It looks like a radio studio soundboard with big voice buttons. Also called a text-to-speech soundboard or silly phrase maker.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff4ec,#0d2b2e);--card:light-dark(#ffffff,#14393d);--ink:light-dark(#0d2b2e,#f3efe8);--mute:light-dark(#4d6669,#a9c3c4);--acc:#e8432e;--sup:light-dark(#0d2b2e,#f3efe8);--line:light-dark(#e6d8cc,#24545a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,button{font-family:Rubik,system-ui,sans-serif}
+h2{font-size:22px;margin:0 0 12px}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--card);padding:8px 14px;font-weight:700;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 16px}
+.muted{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--sup);color:var(--bg);padding:22px 0 26px}
+.top h1{font-size:clamp(32px,7vw,48px);line-height:1.05;margin:0 0 4px;font-weight:800}
+.top .muted{color:inherit;opacity:.8}
+.air{display:inline-flex;gap:8px;align-items:center;background:var(--acc);color:#fff;font:700 13px Rubik,sans-serif;padding:4px 10px;border-radius:6px;margin-bottom:12px}
+.air i{width:9px;height:9px;border-radius:50%;background:#fff;opacity:.5}
+.air.on i{opacity:1;animation:bl .6s infinite alternate}
+@keyframes bl{to{opacity:.2}}
+.stage{background:var(--card);color:var(--ink);border-radius:20px;padding:20px;margin-top:18px;box-shadow:0 10px 30px rgba(0,0,0,.18)}
+#phrase{width:100%;min-height:110px;font:700 clamp(22px,5vw,32px)/1.2 Rubik,sans-serif;border:0;background:transparent;resize:vertical;padding:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.big{background:var(--acc);color:#fff;border-color:var(--acc);font-size:18px;padding:10px 22px}
+.who{font-weight:600;margin-top:8px}
+</style>
+<header class="top"><div class="wrap">
+  <div class="air" id="air"><i></i>On air</div>
+  <h1>Phrase machine</h1>
+  <div class="muted">Spin a random phrase or type your own, then pick a voice.</div>
+  <div class="stage">
+    <textarea id="phrase" aria-label="Phrase to speak">The sarcastic penguin sneezed loudly in the supermarket.</textarea>
+    <div class="who" id="who"></div>
+    <div class="row">
+      <button class="big" id="speak">▶ Speak</button>
+      <button id="spin">🎲 Random phrase</button>
+      <button id="stop">■ Stop</button>
+      <button id="save">☆ Save</button>
+    </div>
+  </div>
+</div></header>
+
+<style>
+section{padding:26px 0}
+.voices{max-height:460px;overflow-y:auto;padding:2px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.v{text-align:left;display:flex;flex-direction:column;gap:2px;padding:12px}
+.v small{font:400 13px Inter,sans-serif;color:var(--mute)}
+.v[aria-pressed=true]{border-color:var(--acc);background:var(--acc);color:#fff}
+.v[aria-pressed=true] small{color:#fff}
+.sl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:16px}
+label{display:block;font-weight:600;font-size:14px}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+select,input[type=text]{width:100%;min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--card);padding:8px 10px}
+</style>
+<section><div class="wrap">
+  <h2>Voices</h2>
+  <input type="text" id="find" placeholder="Search voices, e.g. pirate, Irish, DJ" aria-label="Search voices" style="margin-bottom:12px">
+  <div class="voices" id="voices"></div>
+  <div class="sl">
+    <div><label for="pitch">Pitch <span id="pv"></span></label><input type="range" id="pitch" min="0" max="2" step="0.05"></div>
+    <div><label for="rate">Speed <span id="rv"></span></label><input type="range" id="rate" min="0.3" max="2" step="0.05"></div>
+    <div><label for="eng">Sound engine</label><select id="eng"><option value="auto">Automatic</option><option value="device">My phone's voices (accents + pitch)</option><option value="claude">Claude voices (works everywhere)</option></select><div class="muted" id="enote"></div></div>
+    <div><label for="dev">Base voice from your device</label><select id="dev"><option value="">Automatic (matches the character)</option></select></div>
+  </div>
+  <p class="muted">Voices come from your phone or browser, so they sound different on each device. iPhones and Chrome have the most accents.</p>
+</div></section>
+
+<style>
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px}
+.box{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:16px}
+.add{display:flex;gap:8px;margin-top:8px}
+.add input{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{min-height:36px;padding:4px 10px;font:600 14px Inter,sans-serif;border-radius:20px}
+.chip b{color:var(--acc);margin-left:6px}
+ul{list-style:none;margin:8px 0 0;padding:0}
+li{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
+li span{flex:1}
+li button{min-width:44px;padding:6px}
+</style>
+<section><div class="wrap two">
+  <div class="box">
+    <h2>Add your own words</h2>
+    <p class="muted">These get mixed into the random phrases.</p>
+    <label for="cat">Type of word</label>
+    <select id="cat"></select>
+    <div class="add"><input type="text" id="word" placeholder="e.g. Kevin, toaster, wobbled"><button id="addw">Add</button></div>
+    <div class="chips" id="mine"></div>
+  </div>
+  <div class="box">
+    <h2>Saved phrases</h2>
+    <p class="muted">Type anything in the box at the top and press Save.</p>
+    <ul id="saved"></ul>
+  </div>
+</div></section>
+
+<script>
+{
+const W={
+ name:['the sarcastic penguin','my neighbour Gary','a confused pigeon','the office printer','Grandma','a very tired wizard','the duck from the park','an overconfident llama','the man from the chip shop','a tiny dragon','my left sock','the vicar','a suspicious goose','the head teacher','a retired astronaut'],
+ adj:['ridiculous','enormous','slightly damp','magnificent','grumpy','sparkly','wobbly','legendary','suspicious','fluffy','dramatic','extremely shiny','haunted','second-hand','spicy'],
+ noun:['banana','trombone','caravan','sandwich','traffic cone','teapot','hamster','bin bag','sausage roll','umbrella','pineapple','lawnmower','jelly','wheelie bin','biscuit tin'],
+ verb:['sneezed','danced','fell asleep','sang opera','argued','tripped over','ate','hugged','stole','juggled','sat on','apologised to','raced','proposed to','polished'],
+ adv:['loudly','secretly','for no reason','very politely','at three in the morning','with great confidence','backwards','in slow motion','without blinking','dramatically'],
+ place:['in the supermarket','at the bus stop','on the roundabout','in the garden centre','at the wedding','on the motorway','in the bath','at the pub quiz','behind the sofa','on a bouncy castle'],
+ exc:['Good heavens!','Well I never.','Oh crumbs!','Absolutely not.','Brilliant!','Steady on!','Not again.','Lovely jubbly.','Blimey!','Mind your manners!']
+};
+const CATS={name:'Person or thing doing it',adj:'Describing word',noun:'Object',verb:'Action (past tense)',adv:'How it happened',place:'Place',exc:'Exclamation'};
+const T=[
+ s=>`${C(s.name)} ${s.verb} ${s.place}.`,
+ s=>`${s.exc} ${C(s.name)} ${s.verb} a ${s.adj} ${s.noun}.`,
+ s=>`${C(s.name)} ${s.verb} ${s.adv}.`,
+ s=>`Have you seen my ${s.adj} ${s.noun}? I think ${s.name} ${s.verb} it ${s.place}.`,
+ s=>`Breaking news: ${s.name} ${s.verb} a ${s.noun} ${s.place}.`,
+ s=>`I once ${s.verb} a ${s.adj} ${s.noun} ${s.adv}.`,
+ s=>`${s.exc} There's a ${s.adj} ${s.noun} ${s.place}!`,
+ s=>`Never trust a ${s.adj} ${s.noun}. ${C(s.name)} did, and look what happened.`
+];
+const V=[
+ {n:'Trailer narrator',d:'Deep, epic',p:.35,r:.8,l:'en-US',pre:'In a world... where '},
+ {n:'Posh butler',d:'Very proper',p:.8,r:.85,l:'en-GB',post:' Will that be all?'},
+ {n:'News anchor',d:'Serious headlines',p:1,r:1,l:'en-US',pre:'Good evening. '},
+ {n:'Football pundit',d:'Fast and excited',p:1.2,r:1.45,l:'en-GB',post:' What a moment!'},
+ {n:'Robot',d:'Beep boop',p:0,r:.8,l:'en-US',pre:'Beep. ',post:' Beep boop.'},
+ {n:'Chipmunk',d:'High and speedy',p:2,r:1.6,l:'en-US'},
+ {n:'Slow giant',d:'Huge and sleepy',p:0,r:.5,l:'en-GB'},
+ {n:'Pirate captain',d:'Arr',p:.5,r:.9,l:'en-GB',pre:'Arr! ',post:' Arr, me hearties!',sw:[[/\bmy\b/gi,'me'],[/\byou\b/gi,'ye'],[/\bthe\b/gi,"th'"]]},
+ {n:'Bedtime story',d:'Soft and slow',p:1.1,r:.7,l:'en-GB',pre:'Once upon a time, '},
+ {n:'Grumpy grandad',d:'Back in my day',p:.6,r:.8,l:'en-GB',post:' Back in my day, we had nothing.'},
+ {n:'Over-excited kid',d:'Can\'t sit still',p:1.8,r:1.35,l:'en-US',post:' Can we do it again?'},
+ {n:'Wise wizard',d:'Ancient and mysterious',p:.45,r:.7,l:'en-GB',pre:'Hear me, traveller. '},
+ {n:'Aussie surfer',d:'G\'day mate',p:1,r:1.05,l:'en-AU',post:' No worries, mate.'},
+ {n:'Irish storyteller',d:'Lilting',p:1,r:.95,l:'en-IE',pre:'Ah sure, listen. '},
+ {n:'Scottish Highlander',d:'Och aye',p:.8,r:.95,l:'en-GB',post:' Och aye.'},
+ {n:'Indian announcer',d:'Warm and clear',p:1,r:1,l:'en-IN'},
+ {n:'South African',d:'Friendly',p:.95,r:1,l:'en-ZA',post:' Lekker!'},
+ {n:'Valley girl',d:'Like, totally',p:1.4,r:1.15,l:'en-US',pre:'Okay so, like, ',post:' Literally.'},
+ {n:'Sports commentator',d:'Big match energy',p:1.1,r:1.3,l:'en-US',pre:'And here we go! '},
+ {n:'Plain voice',d:'No character',p:1,r:1,l:''}
+].concat([
+ ['Nature documentary','Hushed wonder',.9,.8,'en-GB','And here, in its natural habitat, ',''],
+ ['Shipping forecast','Calm and steady',.85,.85,'en-GB','And now the shipping forecast. ',''],
+ ['Late-night DJ','Smooth',.7,.95,'en-US','',' You\'re listening to the late show.'],
+ ['Breakfast DJ','Morning energy',1.25,1.25,'en-GB','Good morning, good morning! ',''],
+ ['Game show host','Big reveal',1.1,1.1,'en-US','Come on down! ',''],
+ ['Bingo caller','Eyes down',1,.95,'en-GB','Eyes down. ',' Bingo!'],
+ ['Auctioneer','Going once',1.1,1.8,'en-US','',' Sold!'],
+ ['Horse racing caller','Down the stretch',1.2,1.6,'en-GB','And they\'re off! ',''],
+ ['Weather presenter','Bright spells',1.1,1,'en-GB','',' Back to the studio.'],
+ ['Airport announcer','Final call',1,.9,'en-GB','This is a passenger announcement. ',''],
+ ['Train guard','Mind the gap',.9,.95,'en-GB','',' Please mind the gap.'],
+ ['Sat nav','Recalculating',1,.95,'en-GB','In two hundred yards, ',''],
+ ['Lift voice','Doors closing',1.1,.9,'en-US','',' Doors closing.'],
+ ['Call centre','Your call matters',1.05,.9,'en-US','Your call is important to us. ',''],
+ ['Podcast host','Chatty',1,1.1,'en-US','Welcome back to the pod. ',''],
+ ['Audiobook reader','Warm and clear',1,.9,'en-GB','',''],
+ ['Wrestling announcer','Let\'s get ready',.6,1.1,'en-US','In the red corner! ',''],
+ ['Boxing MC','Big fight night',.5,.85,'en-US','Ladies and gentlemen! ',''],
+ ['Darts caller','One hundred and eighty',.8,.9,'en-GB','',' One hundred and eighty!'],
+ ['Snooker commentator','Whisper quiet',.9,.75,'en-GB','Quietly now. ',''],
+ ['Cricket commentator','Long afternoon',.95,.85,'en-GB','',' Lovely shot, that.'],
+ ['Golf commentator','Hushed',.9,.8,'en-US','',' What a putt.'],
+ ['F1 commentator','Lights out',1.2,1.5,'en-GB','It\'s lights out and away we go! ',''],
+ ['Tennis umpire','Quiet please',1,.85,'en-GB','Quiet, please. ',''],
+ ['Stadium announcer','Echoing',.7,.8,'en-US','',''],
+ ['Evil villain','Mwahaha',.3,.8,'en-GB','',' Mwahahaha!'],
+ ['Superhero','Never fear',.7,1,'en-US','Never fear! ',''],
+ ['Sidekick','Eager helper',1.5,1.2,'en-US','Holy moly! ',''],
+ ['Noble knight','Hark',.7,.85,'en-GB','Hark! ',''],
+ ['The Queen of the castle','Regal',1,.8,'en-GB','We are informed that ',''],
+ ['Court jester','Silly',1.6,1.2,'en-GB','',' Ha ha!'],
+ ['Dragon','Rumbling',0,.6,'en-GB','',' Roar.'],
+ ['Fairy','Twinkly',2,1.2,'en-GB','',' Ting!'],
+ ['Ghost','Ooooh',.4,.55,'en-GB','Ooooh. ',' Ooooh.'],
+ ['Vampire count','Creepy',.3,.7,'ro-RO','Good evening. ',''],
+ ['Zombie','Braaains',.1,.5,'en-US','',' Braaains.'],
+ ['Alien visitor','Greetings',1.8,.8,'en-US','Greetings, earthlings. ',''],
+ ['Ship\'s computer','Calm system',1,.85,'en-US','Notice. ',''],
+ ['Starship captain','Engage',.6,.95,'en-US','Captain\'s log. ',''],
+ ['Time traveller','From the future',1.2,1.1,'en-GB','In the year three thousand, ',''],
+ ['Mad scientist','It\'s alive',1.4,1.3,'de-DE','',' It\'s alive!'],
+ ['Detective','Elementary',.8,.95,'en-GB','Elementary. ',''],
+ ['Noir private eye','Rainy night',.4,.85,'en-US','It was a rainy night. ',''],
+ ['Secret agent','Top secret',.7,.9,'en-GB','',' This message will self-destruct.'],
+ ['Cowboy','Howdy',.6,.85,'en-US','Howdy, partner. ',''],
+ ['Gold prospector','Eureka',.9,1.1,'en-US','',' Eureka!'],
+ ['Viking','Skål',.4,.9,'sv-SE','',' Skål!'],
+ ['Roman emperor','Let the games begin',.6,.8,'it-IT','',' Let the games begin.'],
+ ['Town crier','Hear ye',.8,.85,'en-GB','Hear ye, hear ye! ',''],
+ ['Genie','Your wish',.6,1,'en-US','Your wish is my command. ',''],
+ ['Santa','Ho ho ho',.4,.85,'en-GB','Ho ho ho! ',''],
+ ['Workshop elf','Busy busy',1.9,1.4,'en-GB','',''],
+ ['Snowman','Frosty',1.1,.8,'en-GB','Brrr. ',''],
+ ['Tooth fairy','Under the pillow',1.8,1,'en-GB','',''],
+ ['Monster under the bed','Rawr',.1,.7,'en-US','',' Rawr.'],
+ ['Headmistress','Strict',1,.85,'en-GB','Settle down. ',''],
+ ['PE teacher','Again, faster',1,1.2,'en-GB','',' Again! Faster!'],
+ ['Drill sergeant','Listen up',.6,1.2,'en-US','Listen up! ',' Drop and give me twenty!'],
+ ['Yoga teacher','Breathe',1.1,.7,'en-US','Breathe in. ',' And breathe out.'],
+ ['Personal trainer','One more rep',1.1,1.25,'en-US','',' One more rep!'],
+ ['French waiter','Bon appétit',1,1,'fr-FR','',' Bon appétit.'],
+ ['Head chef','Service',.8,1.3,'en-GB','',' Service!'],
+ ['Italian nonna','Mangia',1.2,1.05,'it-IT','',' Mangia, mangia!'],
+ ['Market trader','Roll up',.9,1.3,'en-GB','Roll up, roll up! ',''],
+ ['Estate agent','Deceptively spacious',1.05,1.1,'en-GB','',' Deceptively spacious.'],
+ ['Car salesman','Today only',1,1.3,'en-US','Have I got a deal for you. ',''],
+ ['Tour guide','On your left',1.1,1,'en-GB','On your left, ',''],
+ ['Flight attendant','Seatbelts on',1.2,1,'en-GB','Ladies and gentlemen, ',''],
+ ['Airline pilot','Cruising altitude',.75,.95,'en-GB','This is your captain speaking. ',''],
+ ['Air traffic controller','Cleared to land',.9,1.25,'en-GB','',' Cleared to land.'],
+ ['Taxi driver','Where to',.85,1.1,'en-GB','',' Where to, mate?'],
+ ['Plumber','Who fitted this',.8,.95,'en-GB','Who fitted this? ',''],
+ ['Librarian','Shhh',1.1,.8,'en-GB','Shhh. ',''],
+ ['Lifeguard','No running',1,1.1,'en-AU','',' No running by the pool!'],
+ ['Barista','Oat flat white',1.2,1.1,'en-US','',' Oat flat white for... someone?'],
+ ['Influencer','Like and subscribe',1.4,1.2,'en-US','Hey guys! ',' Like and subscribe!'],
+ ['Gamer','GG',1.2,1.3,'en-US','',' GG.'],
+ ['Moody teenager','Whatever',1.1,.9,'en-GB','',' Whatever.'],
+ ['Toddler','Why',2,1.05,'en-GB','',' Why?'],
+ ['Dad joke dad','Groan',.8,.95,'en-US','',' Get it?'],
+ ['Nan at Christmas','Mince pie',1.25,.85,'en-GB','',' Have another mince pie.'],
+ ['Vicar','Dearly beloved',.9,.8,'en-GB','Dearly beloved, ',''],
+ ['Judge','Order',.6,.8,'en-GB','Order! Order! ',''],
+ ['Lawyer','Objection',.9,1.15,'en-US','Objection! ',''],
+ ['Politician','Let me be clear',.8,.9,'en-GB','Let me be absolutely clear. ',''],
+ ['Hypnotist','Feeling sleepy',.7,.6,'en-GB','Look into my eyes. ',' You are feeling sleepy.'],
+ ['Fortune teller','I see...',1,.75,'ro-RO','I see... ',''],
+ ['Magician','Ta-da',1.1,1,'en-GB','',' Ta-da!'],
+ ['Ringmaster','Greatest show',.8,1.05,'en-GB','Welcome to the greatest show on earth! ',''],
+ ['Motivational speaker','You can do it',1,1.1,'en-US','',' You can do it!'],
+ ['Kiwi farmer','Sweet as',1,1,'en-NZ','',' Sweet as.'],
+ ['Canadian lumberjack','Sorry',.7,.95,'en-CA','',' Sorry about that.'],
+ ['Lagos uncle','Warm and proud',.8,1,'en-NG','',''],
+ ['Welsh farmer','Lovely',1,.95,'cy-GB','',' Lovely.'],
+ ['Parisian artist','Magnifique',1.1,.95,'fr-FR','',' Magnifique.'],
+ ['German engineer','Precisely',.85,.95,'de-DE','',' Precisely.'],
+ ['Spanish football coach','Vamos',1,1.15,'es-ES','',' Vamos!'],
+ ['Brazilian dance teacher','Let\'s dance',1.2,1.15,'pt-BR','',' Let\'s dance!'],
+ ['Dutch cyclist','Easy going',1,1,'nl-NL','',''],
+ ['Tokyo tour guide','Very polite',1.2,.95,'ja-JP','',' Thank you very much.']
+].map(([n,d,p,r,l,pre,post])=>({n,d,p,r,l,pre,post})));
+const C=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let mine=load('pm-words',{}),saved=load('pm-saved',[]),cur=load('pm-voice',0),dv=[];
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const pool=k=>W[k].concat(mine[k]||[]);
+const ss=window.speechSynthesis;
+
+function drawVoices(set){
+ const q=$('find').value.trim().toLowerCase();
+ $('voices').innerHTML=V.map((v,i)=>[v,i]).filter(([v])=>!q||(v.n+' '+v.d).toLowerCase().includes(q)).map(([v,i])=>`<button class="v" data-i="${i}" aria-pressed="${i===cur}">${esc(v.n)}<small>${esc(v.d)}</small></button>`).join('')||'<span class="muted">No voices match.</span>';
+ const v=V[cur];if(set!==false){$('pitch').value=v.p;$('rate').value=v.r;sl()}
+ $('who').textContent='Voice: '+v.n;
+}
+function sl(){$('pv').textContent=(+$('pitch').value).toFixed(2);$('rv').textContent=(+$('rate').value).toFixed(2)+'×'}
+function devVoices(){
+ if(NAT){try{dv=JSON.parse(NAT.voices())}catch(e){dv=[]}}
+ else{if(!ss)return;dv=ss.getVoices()}
+ const sel=$('dev'),keep=sel.value;
+ sel.innerHTML='<option value="">Automatic (matches the character)</option>'+dv.map((v,i)=>`<option value="${i}">${esc(v.name)} (${esc(v.lang)})</option>`).join('');
+ sel.value=keep;
+}
+function voiceFor(l){
+ if($('dev').value!=='')return dv[+$('dev').value];
+ const norm=x=>x.replace('_','-').toLowerCase();
+ if(!l)return dv.find(v=>/^en/i.test(v.lang));
+ return dv.find(v=>norm(v.lang)===l.toLowerCase())||dv.find(v=>norm(v.lang).startsWith(l.slice(0,2)));
+}
+let tts=null,keepU=null,token=0;
+const NAT=window.AndroidTTS;
+window.ttsState=s=>$('air').classList.toggle('on',s==='start');
+window.nativeReady=()=>{devVoices();note()};
+try{if(window.claude&&claude.use)claude.use('tts').then(t=>{tts=t;if(t)t.onState(({state})=>$('air').classList.toggle('on',state==='speaking'));note()}).catch(()=>{})}catch(e){}
+const cvFor=v=>v.p<.6?'rounded':v.p>1.3?'airy':v.l==='en-GB'||v.l==='en-IE'?'buttery':'glassy';
+function note(){
+ if(NAT){$('enote').textContent='Using your phone\'s voices ('+dv.length+' found).';return}
+ const e=$('eng').value,dev=ss&&dv.length;
+ $('enote').textContent=e==='claude'||(!dev&&e==='auto')?(tts?'Using Claude voices. Accents and pitch don\'t change with this engine, but speed does.':'Waiting for a voice…'):dev?'Using your phone\'s voices ('+dv.length+' found).':'Your phone\'s voices aren\'t available here.';
+}
+function build(v){
+ let t=$('phrase').value.trim();if(!t)return '';
+ (v.sw||[]).forEach(([a,b])=>t=t.replace(a,b));
+ return (v.pre||'')+(v.pre?t.charAt(0).toLowerCase()+t.slice(1):t)+(v.post||'');
+}
+function sayClaude(t,v){
+ if(!tts){$('who').textContent='No voice is available on this device yet. Try again in a few seconds.';return}
+ $('who').textContent='Voice: '+v.n;
+ tts.speak(t.slice(0,2000),{voice:cvFor(v),rate:Math.min(1.5,Math.max(.7,+$('rate').value)),language:'en'})
+  .catch(e=>{const c=e&&e.code;if(c&&c!=='viewer_stopped'&&c!=='replaced')$('who').textContent='Couldn\'t speak ('+c+'). Tap Speak again.'});
+}
+function sayDevice(t,v){
+ const my=++token;let started=false;
+ ss.cancel();
+ const u=new SpeechSynthesisUtterance(t);keepU=u;
+ const vo=voiceFor(v.l);if(vo){u.voice=vo;u.lang=vo.lang}else if(v.l)u.lang=v.l;
+ u.pitch=+$('pitch').value;u.rate=+$('rate').value;
+ u.onstart=()=>{started=true;$('air').classList.add('on')};
+ u.onend=()=>$('air').classList.remove('on');
+ u.onerror=e=>{$('air').classList.remove('on');if(!started&&my===token&&e.error!=='interrupted'&&e.error!=='canceled')sayClaude(t,v)};
+ setTimeout(()=>{ss.resume&&ss.resume();ss.speak(u)},80);
+ setTimeout(()=>{if(!started&&my===token&&!ss.speaking){ss.cancel();sayClaude(t,v)}},2000);
+ $('who').textContent='Voice: '+v.n;
+}
+function seed(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return Math.abs(h)}
+function speak(){
+ const v=V[cur],t=build(v);if(!t)return;
+ if(NAT){const d=$('dev').value;$('who').textContent='Voice: '+v.n;NAT.speak(t,v.l||'en-GB',+$('pitch').value,+$('rate').value,d===''?'':dv[+d].name,seed(v.n));return}
+ const e=$('eng').value,dev=ss&&dv.length;
+ if(e==='claude'||(!dev&&e==='auto')){token++;ss&&ss.cancel();sayClaude(t,v)}
+ else if(dev)sayDevice(t,v);
+ else sayClaude(t,v);
+}
+function spin(){
+ const s={};Object.keys(W).forEach(k=>s[k]=pick(pool(k)));
+ $('phrase').value=pick(T)(s);
+}
+function drawMine(){
+ const chips=[];Object.keys(mine).forEach(k=>(mine[k]||[]).forEach((w,j)=>chips.push(`<button class="chip" data-k="${k}" data-j="${j}" aria-label="Remove ${esc(w)}">${esc(w)}<b>×</b></button>`)));
+ $('mine').innerHTML=chips.join('')||'<span class="muted">No words added yet.</span>';
+}
+function drawSaved(){
+ $('saved').innerHTML=saved.map((p,i)=>`<li><span>${esc(p)}</span><button data-play="${i}" aria-label="Play">▶</button><button data-del="${i}" aria-label="Delete">✕</button></li>`).join('')||'<li class="muted">Nothing saved yet.</li>';
+}
+
+$('cat').innerHTML=Object.keys(CATS).map(k=>`<option value="${k}">${CATS[k]}</option>`).join('');
+$('find').oninput=()=>drawVoices(false);
+$('voices').onclick=e=>{const b=e.target.closest('.v');if(!b)return;cur=+b.dataset.i;store('pm-voice',cur);drawVoices();speak()};
+$('speak').onclick=speak;
+$('spin').onclick=()=>{spin();speak()};
+$('stop').onclick=()=>{token++;if(NAT){NAT.stop();return}ss&&ss.cancel();if(tts)try{tts.stop()}catch(e){}$('air').classList.remove('on')};
+$('eng').onchange=()=>{try{localStorage.setItem('pm-eng',$('eng').value)}catch(e){}note()};
+try{const s=localStorage.getItem('pm-eng');if(s)$('eng').value=s}catch(e){}
+$('save').onclick=()=>{const t=$('phrase').value.trim();if(t&&!saved.includes(t)){saved.unshift(t);store('pm-saved',saved);drawSaved()}};
+$('pitch').oninput=$('rate').oninput=sl;
+$('addw').onclick=()=>{const w=$('word').value.trim();if(!w)return;const k=$('cat').value;(mine[k]=mine[k]||[]).push(w);store('pm-words',mine);$('word').value='';drawMine()};
+$('word').onkeydown=e=>{if(e.key==='Enter')$('addw').click()};
+$('mine').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;mine[b.dataset.k].splice(+b.dataset.j,1);store('pm-words',mine);drawMine()};
+$('saved').onclick=e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.play!==undefined){$('phrase').value=saved[+b.dataset.play];speak()}
+ else{saved.splice(+b.dataset.del,1);store('pm-saved',saved);drawSaved()}};
+if(cur>=V.length)cur=0;
+drawVoices();drawMine();drawSaved();
+if(NAT){devVoices();$('eng').parentElement.hidden=true}
+else if(ss){devVoices();ss.onvoiceschanged=()=>{devVoices();note()};setTimeout(()=>{devVoices();note()},700)}
+note();
+}
+</script>
+</body>
+</html>
