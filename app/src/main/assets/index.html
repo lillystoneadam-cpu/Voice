@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phone Check</title>
+<style>
+:root{--bg:#0b1f33;--card:#12304d;--ink:#eef4fa;--mute:#9db4c9;--ok:#2ec27e;--warn:#f5b301;--bad:#ff5c5c;--line:#1e4366}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Roboto,sans-serif}
+.w{max-width:720px;margin:0 auto;padding:16px}
+h1{font-size:32px;line-height:1.05;margin:8px 0 4px}
+h2{font-size:20px;margin:26px 0 10px}
+.mute{color:var(--mute);font-size:14px}
+button{font:inherit;font-weight:600;min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px}
+button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+.hero{border-radius:20px;padding:20px;margin-top:14px;background:var(--card);border-left:8px solid var(--mute)}
+.hero.ok{border-color:var(--ok)}.hero.warn{border-color:var(--warn)}.hero.bad{border-color:var(--bad)}
+.hero b{display:block;font-size:24px;line-height:1.2}
+.go{background:var(--ok);border-color:var(--ok);color:#06210f;font-size:18px;width:100%;margin-top:14px}
+.row{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}
+.dot{width:14px;height:14px;border-radius:50%;margin-top:6px;background:var(--mute)}
+.ok .dot,.dot.ok{background:var(--ok)}.warn .dot,.dot.warn{background:var(--warn)}.bad .dot,.dot.bad{background:var(--bad)}
+.row .acts{grid-column:2;display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.row .acts button{min-height:40px;padding:6px 12px;font-size:14px}
+.tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:10px;background:var(--line);margin:3px 4px 0 0}
+.tag.r{background:#4a1f2a;color:#ffd1d1}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sub{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<div class="w">
+  <h1>Phone Check</h1>
+  <div class="mute" id="model">Looks for warning signs of spyware, stalkerware and hacking.</div>
+  <div class="hero" id="hero"><b id="verdict">Not scanned yet</b><span class="mute" id="vsub">Tap scan to check this phone. Nothing leaves your phone.</span>
+    <button class="go" id="scan">Scan my phone</button></div>
+
+  <h2>Phone settings</h2>
+  <div id="device"><p class="mute">Run a scan to see these.</p></div>
+
+  <h2>Apps</h2>
+  <div class="tabs" id="tabs">
+    <button data-f="risk" aria-pressed="true">Needs a look</button>
+    <button data-f="mine" aria-pressed="false">All my apps</button>
+    <button data-f="all" aria-pressed="false">Include system</button>
+  </div>
+  <p class="mute" id="count"></p>
+  <div id="apps"></div>
+
+  <h2>Also do this</h2>
+  <div class="row"><span class="dot ok"></span><div><b>Run Google Play Protect</b><div class="sub">Google's own malware scan. Tap, then "Scan".</div></div><div class="acts"><button data-s="protect">Open Play Protect</button></div></div>
+  <div class="row"><span class="dot ok"></span><div><b>Samsung Device protection</b><div class="sub">Settings &gt; Device care &gt; Device protection &gt; Scan phone.</div></div></div>
+  <div class="row"><span class="dot ok"></span><div><b>Check your Google and Samsung accounts</b><div class="sub">Look at "devices signed in" on both. Spyware is often set up from someone else's phone or computer using your account password, with nothing installed on yours.</div></div></div>
+  <p class="mute">This app finds warning signs, not proof. A flagged app may be completely normal (banking, smartwatch and accessibility apps often look "risky"). Advanced spyware can hide from any app. If you think someone is spying on you and you feel unsafe, removing spyware can alert them, so get advice first. In the UK, the free 24-hour National Domestic Abuse Helpline, run by Refuge, is 0808 2000 247.</p>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const P=window.Phone;
+let data=null,filter='risk';
+const lvl=s=>s>=7?'bad':s>=4?'warn':'ok';
+
+function scan(){
+ if(!P){$('verdict').textContent='Open this inside the Phone Check app.';return}
+ $('verdict').textContent='Scanning…';$('scan').disabled=true;
+ setTimeout(()=>{
+  try{data=JSON.parse(P.scan())}catch(e){data={error:String(e)}}
+  $('scan').disabled=false;$('scan').textContent='Scan again';render();
+ },50);
+}
+function render(){
+ if(!data)return;
+ if(data.error){$('verdict').textContent='Scan problem';$('vsub').textContent=data.error;return}
+ $('model').textContent=data.model+' · Android '+data.android;
+ const dev=data.device||[],apps=data.apps||[];
+ const bad=dev.filter(d=>d.status==='bad').length+apps.filter(a=>a.score>=7).length;
+ const warn=dev.filter(d=>d.status==='warn').length+apps.filter(a=>a.score>=4&&a.score<7).length;
+ const h=$('hero');h.className='hero '+(bad?'bad':warn?'warn':'ok');
+ $('verdict').textContent=bad?bad+' thing'+(bad>1?'s':'')+' need checking now':warn?warn+' thing'+(warn>1?'s':'')+' worth a look':'No warning signs found';
+ $('vsub').textContent='Checked '+apps.length+' apps and '+dev.length+' phone settings. '+(bad||warn?'Red and amber items are below.':'That\'s a good sign, but run Play Protect too.');
+ $('device').innerHTML=dev.map(d=>`<div class="row ${esc(d.status)}"><span class="dot"></span><div><b>${esc(d.title)}</b><div class="sub">${esc(d.detail)}</div></div>${d.action&&d.status!=='ok'?`<div class="acts"><button data-s="${esc(d.action)}">Open settings</button></div>`:''}</div>`).join('');
+ let list=apps.filter(a=>filter==='all'||!a.system);
+ if(filter==='risk')list=list.filter(a=>a.score>=4);
+ list.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
+ $('count').textContent=list.length+' app'+(list.length===1?'':'s')+(filter==='risk'?' with warning signs':'');
+ $('apps').innerHTML=list.map(a=>{
+  const d=new Date(a.installed);
+  return `<div class="row ${lvl(a.score)}"><span class="dot"></span><div><b>${esc(a.name)}</b>
+  <div class="sub">${esc(a.pkg)} · installed ${d.toLocaleDateString('en-GB')}${a.system?' · system app':''}</div>
+  <div>${a.why.map(w=>`<span class="tag r">${esc(w)}</span>`).join('')}${a.perms.map(p=>`<span class="tag">${esc(p)}</span>`).join('')}</div></div>
+  <div class="acts"><button data-info="${esc(a.pkg)}">App info</button>${a.system?'':`<button data-del="${esc(a.pkg)}">Uninstall</button>`}</div></div>`}).join('')||'<p class="mute">Nothing here.</p>';
+}
+$('scan').onclick=scan;
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;filter=b.dataset.f;for(const x of $('tabs').children)x.setAttribute('aria-pressed',x===b);render()};
+document.body.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||!P)return;
+ if(b.dataset.s)P.settings(b.dataset.s);
+ else if(b.dataset.info)P.appInfo(b.dataset.info);
+ else if(b.dataset.del)P.uninstall(b.dataset.del);
+});
+let backed=false;
+window.onBack=()=>{if(data&&backed)scan();backed=true};
+}
+</script>
+</body>
+</html>
