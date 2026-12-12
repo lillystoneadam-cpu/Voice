@@ -1,6 +1,13 @@
 package uk.lillystone.phonecheck;
 
 import android.Manifest;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
+import android.net.TrafficStats;
+import android.net.VpnService;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
 import android.app.Activity;
 import android.app.usage.NetworkStats;
 import android.app.usage.NetworkStatsManager;
@@ -43,6 +50,14 @@ import java.util.Set;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private final Set<String> camBusy = Collections.synchronizedSet(new HashSet<>());
+    private CameraManager camMgr;
+    private long suspectsAt = 0;
+    private String suspectsCache = "[]";
+    private final CameraManager.AvailabilityCallback camCb = new CameraManager.AvailabilityCallback() {
+        @Override public void onCameraUnavailable(String id) { camBusy.add(id); }
+        @Override public void onCameraAvailable(String id) { camBusy.remove(id); }
+    };
 
     // Permission -> [plain-English label, points]
     private static final Map<String, Object[]> RISKY = new HashMap<>();
@@ -78,6 +93,10 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient());
         web.addJavascriptInterface(new Bridge(), "Phone");
         web.loadUrl("file:///android_asset/index.html");
+        try {
+            camMgr = (CameraManager) getSystemService(Context.CAMERA_SERVICE);
+            camMgr.registerAvailabilityCallback(camCb, new Handler(Looper.getMainLooper()));
+        } catch (Exception ignored) { }
         setContentView(web);
     }
 
@@ -195,6 +214,31 @@ public class MainActivity extends Activity {
             try { a.put(check("err", "Device checks", "warn", "Some checks failed: " + e.getMessage(), "")); } catch (Exception ignored) { }
         }
         return a;
+    }
+
+    @Override
+    protected void onDestroy() {
+        try { if (camMgr != null) camMgr.unregisterAvailabilityCallback(camCb); } catch (Exception ignored) { }
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (code == 9 && result == RESULT_OK) startFirewall();
+        if (web != null) web.post(() -> web.evaluateJavascript("window.onFw&&onFw()", null));
+    }
+
+    private void startFirewall() {
+        try { startService(new Intent(this, FirewallService.class).setAction("start")); } catch (Exception ignored) { }
+    }
+
+    private String label(PackageManager pm, int uid) {
+        if (uid < 0) return "Unknown app";
+        String[] pk = pm.getPackagesForUid(uid);
+        if (pk == null || pk.length == 0) return "App " + uid;
+        try { return String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pk[0], 0))); }
+        catch (Exception e) { return pk[0]; }
     }
 
     @Override
@@ -343,6 +387,93 @@ public class MainActivity extends Activity {
             }
             return root.toString();
         }
+
+        @JavascriptInterface
+        public String live() {
+            JSONObject o = new JSONObject();
+            try {
+                boolean cam = !camBusy.isEmpty();
+                boolean mic = false;
+                try {
+                    AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                    mic = am.getActiveRecordingConfigurations() != null && !am.getActiveRecordingConfigurations().isEmpty();
+                } catch (Exception ignored) { }
+                PowerManager pw = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                o.put("cam", cam);
+                o.put("mic", mic);
+                o.put("t", System.currentTimeMillis());
+                o.put("tx", TrafficStats.getTotalTxBytes());
+                o.put("rx", TrafficStats.getTotalRxBytes());
+                o.put("mtx", TrafficStats.getMobileTxBytes());
+                o.put("screen", pw != null && pw.isInteractive());
+                if ((cam || mic) && System.currentTimeMillis() - suspectsAt > 3000) {
+                    JSONObject s = new JSONObject();
+                    s.put("cam", cam ? Suspects.find(MainActivity.this, Manifest.permission.CAMERA) : new JSONArray());
+                    s.put("mic", mic ? Suspects.find(MainActivity.this, Manifest.permission.RECORD_AUDIO) : new JSONArray());
+                    suspectsCache = s.toString();
+                    suspectsAt = System.currentTimeMillis();
+                }
+                o.put("who", new JSONObject((cam || mic) ? suspectsCache : "{}"));
+                o.put("fw", FirewallService.running);
+                o.put("fwWanted", FirewallService.prefs(MainActivity.this).getBoolean("on", false));
+                o.put("blocked", new JSONArray(FirewallService.blocked(MainActivity.this)));
+                PackageManager pm = getPackageManager();
+                JSONArray at = new JSONArray();
+                int total = 0;
+                for (Map.Entry<Integer, Integer> e : new HashMap<Integer, Integer>(FirewallService.attempts).entrySet()) {
+                    JSONObject x = new JSONObject();
+                    x.put("name", label(pm, e.getKey()));
+                    x.put("n", e.getValue());
+                    total += e.getValue();
+                    at.put(x);
+                }
+                o.put("attempts", at);
+                o.put("attemptTotal", total);
+                o.put("lastAttempt", FirewallService.lastAttempt);
+            } catch (Exception e) {
+                try { o.put("error", String.valueOf(e)); } catch (Exception ignored) { }
+            }
+            return o.toString();
+        }
+
+        @JavascriptInterface
+        public void fwStart() {
+            runOnUiThread(() -> {
+                Intent prep = VpnService.prepare(MainActivity.this);
+                if (prep != null) {
+                    try { startActivityForResult(prep, 9); } catch (Exception ignored) { }
+                } else startFirewall();
+            });
+        }
+
+        @JavascriptInterface
+        public void fwStop() {
+            try { startService(new Intent(MainActivity.this, FirewallService.class).setAction("stop")); } catch (Exception ignored) { }
+        }
+
+        @JavascriptInterface
+        public boolean fwToggle(String pkg) {
+            Set<String> s = FirewallService.blocked(MainActivity.this);
+            boolean now;
+            if (s.contains(pkg)) { s.remove(pkg); now = false; } else { s.add(pkg); now = true; }
+            FirewallService.setBlocked(MainActivity.this, s);
+            if (FirewallService.prefs(MainActivity.this).getBoolean("on", false)) startFirewall();
+            return now;
+        }
+
+        @JavascriptInterface
+        public void fwBlockMany(String json) {
+            try {
+                JSONArray a = new JSONArray(json);
+                Set<String> s = FirewallService.blocked(MainActivity.this);
+                for (int i = 0; i < a.length(); i++) s.add(a.getString(i));
+                FirewallService.setBlocked(MainActivity.this, s);
+            } catch (Exception ignored) { }
+            fwStart();
+        }
+
+        @JavascriptInterface
+        public void fwClearCounts() { FirewallService.attempts.clear(); }
 
         @JavascriptInterface
         public boolean hasUsage() { return MainActivity.this.hasUsage(); }

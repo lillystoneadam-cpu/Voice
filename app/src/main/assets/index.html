@@ -5,167 +5,309 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Phone Check</title>
 <style>
-:root{--bg:#0b1f33;--card:#12304d;--ink:#eef4fa;--mute:#9db4c9;--ok:#2ec27e;--warn:#f5b301;--bad:#ff5c5c;--line:#1e4366}
+:root{--bg:#07131f;--card:#0e2235;--card2:#132c44;--ink:#eaf2f9;--mute:#8fa9c1;--ok:#2ee59d;--warn:#ffb020;--bad:#ff4d5e;--line:#1d3d5c;--acc:#39a0ff}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,Roboto,sans-serif}
-.w{max-width:720px;margin:0 auto;padding:16px}
-h1{font-size:32px;line-height:1.05;margin:8px 0 4px}
-h2{font-size:20px;margin:26px 0 10px}
-.mute{color:var(--mute);font-size:14px}
-button{font:inherit;font-weight:600;min-height:44px;border-radius:12px;border:2px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px}
-button:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
-.hero{border-radius:20px;padding:20px;margin-top:14px;background:var(--card);border-left:8px solid var(--mute)}
-.hero.ok{border-color:var(--ok)}.hero.warn{border-color:var(--warn)}.hero.bad{border-color:var(--bad)}
-.hero b{display:block;font-size:24px;line-height:1.2}
-.go{background:var(--ok);border-color:var(--ok);color:#06210f;font-size:18px;width:100%;margin-top:14px}
-.row{background:var(--card);border-radius:14px;padding:14px;margin-bottom:10px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}
-.dot{width:14px;height:14px;border-radius:50%;margin-top:6px;background:var(--mute)}
-.ok .dot,.dot.ok{background:var(--ok)}.warn .dot,.dot.warn{background:var(--warn)}.bad .dot,.dot.bad{background:var(--bad)}
-.row .acts{grid-column:2;display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
-.row .acts button{min-height:40px;padding:6px 12px;font-size:14px}
-.tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:10px;background:var(--line);margin:3px 4px 0 0}
-.tag.r{background:#4a1f2a;color:#ffd1d1}
-.tabs{display:flex;gap:8px;flex-wrap:wrap}
-.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.sub{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,Roboto,sans-serif;padding-bottom:40px}
+.w{max-width:760px;margin:0 auto;padding:0 14px}
+h2{font-size:17px;margin:22px 0 10px}
+.mute{color:var(--mute);font-size:13px}
+button{font:inherit;font-weight:600;min-height:44px;border-radius:12px;border:1.5px solid var(--line);background:var(--card2);color:var(--ink);padding:8px 14px}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button.red{background:var(--bad);border-color:var(--bad);color:#fff}
+button.grn{background:var(--ok);border-color:var(--ok);color:#03240f}
+button.sm{min-height:38px;padding:5px 11px;font-size:13px}
+@keyframes pulse{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:10px;padding:12px 0 8px}
+.top h1{font-size:22px;margin:0;flex:1}
+.live{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--ok)}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--ok);animation:pulse 1.2s infinite}
+.nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px}
+.nav button{flex:none;min-height:38px;border-radius:20px;font-size:14px}
+.nav button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+<div class="bar"><div class="w">
+  <div class="top"><h1>Phone Check</h1><span class="live"><i></i>LIVE</span></div>
+  <div class="nav" id="nav">
+    <button data-v="live" aria-pressed="true">Live</button>
+    <button data-v="apps" aria-pressed="false">Apps</button>
+    <button data-v="block" aria-pressed="false">Block</button>
+    <button data-v="data" aria-pressed="false">Data</button>
+    <button data-v="calls" aria-pressed="false">Calls</button>
+    <button data-v="phone" aria-pressed="false">Phone</button>
+  </div>
+</div></div>
+
+<style>
+.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+.tile{background:var(--card);border-radius:16px;padding:14px;border:1.5px solid var(--line);position:relative;overflow:hidden}
+.tile .k{font-size:12px;color:var(--mute);font-weight:600}
+.tile .v{font-size:26px;font-weight:800;line-height:1.1;margin:4px 0 2px}
+.tile .s{font-size:12px;color:var(--mute)}
+.tile.on{border-color:var(--bad);background:#2a0f17}
+.tile.on .v{color:var(--bad)}
+.tile.on::after{content:"";position:absolute;top:12px;right:12px;width:10px;height:10px;border-radius:50%;background:var(--bad);animation:pulse .8s infinite}
+.tile.good .v{color:var(--ok)}
+.tile.amber .v{color:var(--warn)}
+.spark{display:flex;align-items:flex-end;gap:2px;height:30px;margin-top:6px}
+.spark i{flex:1;background:var(--acc);border-radius:2px 2px 0 0;min-height:1px;opacity:.85}
+.alert{background:#2a0f17;border:1.5px solid var(--bad);border-radius:16px;padding:14px;margin-top:12px}
+.alert b{font-size:16px}
+.sus{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #4a1f2a}
+.sus span{flex:1 1 160px}
+.row{background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:8px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 12px}
+.dot{width:12px;height:12px;border-radius:50%;margin-top:5px;background:var(--mute)}
+.ok>.dot,.dot.ok{background:var(--ok)}.warn>.dot{background:var(--warn)}.bad>.dot{background:var(--bad)}
+.acts{grid-column:2;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.sub{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:10px;background:var(--line);margin:3px 4px 0 0}
+.tag.r{background:#4a1f2a;color:#ffd1d6}
+.tag.b{background:#3a2a05;color:#ffd98a}
+.feed{font-size:13px}
+.feed div{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.feed time{color:var(--mute);flex:none;width:62px;font-variant-numeric:tabular-nums}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.view{display:none}.view.on{display:block}
+</style>
 <div class="w">
-  <h1>Phone Check</h1>
-  <div class="mute" id="model">Looks for warning signs of spyware, stalkerware and hacking.</div>
-  <div class="hero" id="hero"><b id="verdict">Not scanned yet</b><span class="mute" id="vsub">Tap scan to check this phone. Nothing leaves your phone.</span>
-    <button class="go" id="scan">Scan my phone</button></div>
 
-  <h2>Turn on the deep checks</h2>
-  <div id="setup"></div>
+<section class="view on" id="v-live">
+  <div class="tiles">
+    <div class="tile" id="t-cam"><div class="k">Camera</div><div class="v" id="cam-v">Idle</div><div class="s" id="cam-s">Nothing using it</div></div>
+    <div class="tile" id="t-mic"><div class="k">Microphone</div><div class="v" id="mic-v">Idle</div><div class="s" id="mic-s">Nothing using it</div></div>
+    <div class="tile"><div class="k">Sending now</div><div class="v" id="up-v">0 KB/s</div><div class="spark" id="up-sp"></div></div>
+    <div class="tile"><div class="k">Receiving now</div><div class="v" id="dn-v">0 KB/s</div><div class="spark" id="dn-sp"></div></div>
+    <div class="tile" id="t-fw"><div class="k">Firewall</div><div class="v" id="fw-v">Off</div><div class="s" id="fw-s">No apps blocked</div></div>
+    <div class="tile" id="t-th"><div class="k">Warning signs</div><div class="v" id="th-v">–</div><div class="s" id="th-s">Tap Apps to scan</div></div>
+  </div>
+  <div id="alert"></div>
 
-  <h2>Camera and microphone log</h2>
-  <p class="mute">When the watch is on, every time any app uses the camera or mic is logged here. Use while the screen is off or locked is the big red flag.</p>
-  <div class="tabs"><button id="wbtn">Start watching</button><button id="wclear">Clear log</button></div>
-  <p class="mute" id="wstat"></p>
+  <h2>Stop it now</h2>
+  <div class="row bad"><span class="dot"></span><div><b>Block camera for every app</b><div class="sub">Android's own switch. Opens Privacy: turn off <b>Camera access</b>. Also in your quick settings panel (swipe down twice).</div></div><div class="acts"><button class="red sm" data-s="privacy">Turn off camera</button></div></div>
+  <div class="row bad"><span class="dot"></span><div><b>Block microphone for every app</b><div class="sub">Opens Privacy: turn off <b>Microphone access</b>. Calls still work.</div></div><div class="acts"><button class="red sm" data-s="privacy">Turn off mic</button></div></div>
+  <div class="row bad"><span class="dot"></span><div><b>Lockdown: cut off every suspicious app</b><div class="sub">Blocks internet for every red and amber app from the scan, so nothing they collect can leave your phone.</div></div><div class="acts"><button class="red sm" id="lock">Lockdown now</button></div></div>
+
+  <h2>Camera and mic watch</h2>
+  <div class="row" id="w-row"><span class="dot" id="w-dot"></span><div><b id="w-t">Watch is off</b><div class="sub">Keeps a log of every camera and mic use, even when this app is closed, and names the likely app.</div></div><div class="acts"><button class="sm" id="wbtn">Start watching</button><button class="sm" id="wclear">Clear log</button></div></div>
+  <div id="wsum"></div>
+
+  <h2>Live feed</h2>
+  <div class="feed" id="feed"><p class="mute">Events appear here as they happen.</p></div>
+  <h2>History</h2>
   <div id="wlog"></div>
+</section>
 
-  <h2>Who's sending your data</h2>
-  <p class="mute">Data each app uploaded in the last 7 days. Spyware sends your photos, messages and recordings out, often in the background.</p>
-  <div id="data"><p class="mute">Needs usage access (above), then scan.</p></div>
-
-  <h2>Calls made from this phone</h2>
-  <p class="mute">Your last 60 outgoing calls. Look for calls you don't remember making, or costly numbers.</p>
-  <div id="calls"><p class="mute">Needs call log access (above).</p></div>
-
-  <h2>Phone settings</h2>
-  <div id="device"><p class="mute">Run a scan to see these.</p></div>
-
-  <h2>Apps</h2>
-  <div class="tabs" id="tabs">
-    <button data-f="risk" aria-pressed="true">Needs a look</button>
-    <button data-f="mine" aria-pressed="false">All my apps</button>
-    <button data-f="all" aria-pressed="false">Include system</button>
+<section class="view" id="v-apps">
+  <button class="grn" id="scan" style="width:100%;margin-top:14px">Scan my phone</button>
+  <p class="mute" id="vsub">Checks every app for spyware warning signs. Nothing leaves your phone.</p>
+  <div class="chips" id="chips">
+    <button class="sm" data-f="risk" aria-pressed="true">Needs a look</button>
+    <button class="sm" data-f="cam" aria-pressed="false">Camera</button>
+    <button class="sm" data-f="mic" aria-pressed="false">Mic</button>
+    <button class="sm" data-f="loc" aria-pressed="false">Location</button>
+    <button class="sm" data-f="mine" aria-pressed="false">All my apps</button>
+    <button class="sm" data-f="all" aria-pressed="false">Include system</button>
   </div>
   <p class="mute" id="count"></p>
   <div id="apps"></div>
+</section>
 
+<section class="view" id="v-block">
+  <h2>Internet firewall</h2>
+  <p class="mute">Blocked apps can't send or receive anything: no uploads of your photos, messages or recordings. Everything else works as normal. Android shows a key icon while it's on. It runs on your phone; nothing goes to any server.</p>
+  <div class="row" id="fw-row"><span class="dot" id="fw-dot"></span><div><b id="fw-t">Firewall is off</b><div class="sub" id="fw-d"></div></div><div class="acts"><button class="sm" id="fwbtn">Turn on</button></div></div>
+  <h2>Blocked attempts</h2>
+  <div id="att"><p class="mute">None yet.</p></div>
+  <h2>Blocked apps</h2>
+  <div id="blist"></div>
+  <p class="mute">To block an app, find it in the Apps tab and tap <b>Block internet</b>. To take away an app's camera, mic or location, tap <b>Permissions</b> there and set them to "Don't allow". For the firewall to survive restarts: Settings &gt; Connections &gt; More connection settings &gt; VPN &gt; Phone Check &gt; Always-on VPN.</p>
+</section>
+
+<section class="view" id="v-data">
+  <h2>Who's sending your data</h2>
+  <p class="mute">Data uploaded in the last 7 days. Spyware sends your stuff out, often in the background.</p>
+  <div id="data"><p class="mute">Turn on usage access in the Phone tab, then scan.</p></div>
+</section>
+
+<section class="view" id="v-calls">
+  <h2>Calls made from this phone</h2>
+  <p class="mute">Your last 60 outgoing calls. Look for calls you don't remember, or costly numbers.</p>
+  <div id="calls"><p class="mute">Allow call log access in the Phone tab.</p></div>
+</section>
+
+<section class="view" id="v-phone">
+  <h2>Give Phone Check access</h2>
+  <div id="setup"></div>
+  <h2>Phone settings</h2>
+  <div id="device"><p class="mute">Scan in the Apps tab to check these.</p></div>
   <h2>Also do this</h2>
-  <div class="row"><span class="dot ok"></span><div><b>Run Google Play Protect</b><div class="sub">Google's own malware scan. Tap, then "Scan".</div></div><div class="acts"><button data-s="protect">Open Play Protect</button></div></div>
-  <div class="row"><span class="dot ok"></span><div><b>Privacy dashboard</b><div class="sub">Android's own record of which apps used your camera, mic and location in the last 24 hours (Settings &gt; Security and privacy &gt; Privacy).</div></div><div class="acts"><button data-s="privacy">Open privacy</button></div></div>
-  <div class="row"><span class="dot ok"></span><div><b>Samsung Device protection</b><div class="sub">Settings &gt; Device care &gt; Device protection &gt; Scan phone.</div></div></div>
-  <div class="row"><span class="dot ok"></span><div><b>Check your Google and Samsung accounts</b><div class="sub">Look at "devices signed in" on both. Spyware is often set up from someone else's phone or computer using your account password, with nothing installed on yours.</div></div></div>
-  <p class="mute">This app finds warning signs, not proof. A flagged app may be completely normal (banking, smartwatch and accessibility apps often look "risky"). Advanced spyware can hide from any app. If you think someone is spying on you and you feel unsafe, removing spyware can alert them, so get advice first. In the UK, the free 24-hour National Domestic Abuse Helpline, run by Refuge, is 0808 2000 247.</p>
+  <div class="row ok"><span class="dot"></span><div><b>Privacy dashboard</b><div class="sub">Android's own 24-hour record naming every app that used your camera, mic and location.</div></div><div class="acts"><button class="sm" data-s="privacy">Open</button></div></div>
+  <div class="row ok"><span class="dot"></span><div><b>Google Play Protect</b><div class="sub">Google's malware scan.</div></div><div class="acts"><button class="sm" data-s="protect">Open</button></div></div>
+  <div class="row ok"><span class="dot"></span><div><b>Samsung Device protection</b><div class="sub">Settings &gt; Device care &gt; Device protection &gt; Scan phone.</div></div></div>
+  <div class="row ok"><span class="dot"></span><div><b>Signed-in devices</b><div class="sub">Check Google and Samsung accounts for devices you don't know, and change those passwords. A lot of spying happens through your accounts, not apps.</div></div></div>
+  <p class="mute">Phone Check finds warning signs, not proof, and normal apps can look risky. Advanced spyware can hide from any app. If you think a specific person is spying on you and you feel unsafe, blocking or removing spyware can alert them, so get advice first: the free 24-hour National Domestic Abuse Helpline, run by Refuge, is 0808 2000 247.</p>
+</section>
 </div>
 
 <script>
 {
 const $=id=>document.getElementById(id);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const P=window.Phone;
-let data=null,filter='risk';
+let data=null,filter='risk',L=null,prev=null,feed=[],ups=[],dns=[],lastAtt=0;
 const lvl=s=>s>=7?'bad':s>=4?'warn':'ok';
 const mb=b=>b>=1073741824?(b/1073741824).toFixed(1)+' GB':b>=1048576?Math.round(b/1048576)+' MB':Math.round(b/1024)+' KB';
+const rate=b=>b>=1048576?(b/1048576).toFixed(1)+' MB/s':Math.round(b/1024)+' KB/s';
 const ago=t=>{const m=(Date.now()-t)/60000;return m<60?Math.round(m)+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' days ago'};
 const when=t=>new Date(t).toLocaleString('en-GB',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-function setup(){
+const hm=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+const blocked=()=>L&&L.blocked||[];
+
+$('nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;for(const x of $('nav').children)x.setAttribute('aria-pressed',x===b);
+ for(const v of document.querySelectorAll('.view'))v.classList.toggle('on',v.id==='v-'+b.dataset.v);
+ if(b.dataset.v==='calls')calls();if(b.dataset.v==='phone')setup();if(b.dataset.v==='block')block();scrollTo(0,0)};
+
+function addFeed(txt,cls){feed.unshift({t:Date.now(),txt,cls});feed=feed.slice(0,60);
+ $('feed').innerHTML=feed.map(f=>`<div><time>${hm(f.t)}</time><span style="color:${f.cls==='bad'?'var(--bad)':f.cls==='ok'?'var(--ok)':'inherit'}">${esc(f.txt)}</span></div>`).join('')}
+function spark(el,arr){const m=Math.max(1024,...arr);el.innerHTML=arr.map(v=>`<i style="height:${Math.max(3,v/m*100)}%"></i>`).join('')}
+function whoList(list){return (list||[]).map(a=>a.name+' ('+a.why.toLowerCase()+')').join(', ')}
+function tick(){
  if(!P)return;
- const items=[
-  ['usage','Usage access','Lets Phone Check see how much data each app sends and when you last opened it. Find Phone Check in the list and turn it on.',P.hasUsage(),'Turn on'],
-  ['calls','Call log','Lets Phone Check list the calls made from this phone. Nothing leaves your phone.',P.hasPerm('calls'),'Allow'],
-  ['notif','Notifications','Needed for the camera and mic watch to keep running.',P.hasPerm('notif'),'Allow']];
- $('setup').innerHTML=items.map(([id,t,d,on,b])=>`<div class="row ${on?'ok':'warn'}"><span class="dot"></span><div><b>${t}${on?' is on':''}</b><div class="sub">${d}</div></div>${on?'':`<div class="acts"><button data-p="${id}">${b}</button></div>`}</div>`).join('');
+ try{L=JSON.parse(P.live())}catch(e){return}
+ if(prev){const dt=Math.max(.5,(L.t-prev.t)/1000);ups.push(Math.max(0,(L.tx-prev.tx)/dt));dns.push(Math.max(0,(L.rx-prev.rx)/dt));ups=ups.slice(-30);dns=dns.slice(-30);
+  $('up-v').textContent=rate(ups[ups.length-1]);$('dn-v').textContent=rate(dns[dns.length-1]);spark($('up-sp'),ups);spark($('dn-sp'),dns);
+  if(L.cam!==prev.cam)addFeed(L.cam?'Camera turned ON'+(L.screen?'':' while screen off'):'Camera turned off',L.cam?'bad':'ok');
+  if(L.mic!==prev.mic)addFeed(L.mic?'Microphone turned ON'+(L.screen?'':' while screen off'):'Microphone turned off',L.mic?'bad':'ok');
+  if(L.fw!==prev.fw)addFeed(L.fw?'Firewall on':'Firewall off',L.fw?'ok':'');
+  if(L.attemptTotal>lastAtt)addFeed('Firewall stopped '+(L.attemptTotal-lastAtt)+' connection attempt'+(L.attemptTotal-lastAtt>1?'s':''),'ok');
+ }
+ lastAtt=L.attemptTotal;
+ const w=L.who||{};
+ for(const[k,on,list] of [['cam',L.cam,w.cam],['mic',L.mic,w.mic]]){
+  $('t-'+k).classList.toggle('on',on);$(k+'-v').textContent=on?'IN USE':'Idle';
+  $(k+'-s').textContent=on?(whoList(list)||'App not identified'):'Nothing using it';
+ }
+ const sus=[].concat(L.cam?w.cam||[]:[],L.mic?w.mic||[]:[]).filter((a,i,s)=>s.findIndex(b=>b.pkg===a.pkg)===i);
+ $('alert').innerHTML=(L.cam||L.mic)?`<div class="alert"><b>${L.cam&&L.mic?'Camera and microphone':L.cam?'Camera':'Microphone'} in use right now</b>
+  <div class="sub">${sus.length?'Likely app'+(sus.length>1?'s':'')+':':'Not identified. Open the privacy dashboard to see which app.'}</div>
+  ${sus.map(a=>`<div class="sus"><span><b>${esc(a.name)}</b><br><span class="sub">${esc(a.why)}${a.system?' · system app':''}</span></span>
+   <button class="sm red" data-fw="${esc(a.pkg)}">${blocked().includes(a.pkg)?'Unblock internet':'Block internet'}</button><button class="sm" data-info="${esc(a.pkg)}">Permissions</button></div>`).join('')}
+  <div style="margin-top:8px"><button class="sm red" data-s="privacy">Turn off camera or mic for all apps</button></div></div>`:'';
+ $('t-fw').className='tile '+(L.fw?'good':'');$('fw-v').textContent=L.fw?'On':'Off';
+ $('fw-s').textContent=blocked().length+' app'+(blocked().length===1?'':'s')+' blocked · '+L.attemptTotal+' attempts stopped';
+ prev=L;
 }
+setInterval(tick,1000);
+
 function watch(){
- if(!P)return;
- const on=P.watchOn();
- $('wbtn').textContent=on?'Stop watching':'Start watching';
- $('wstat').textContent=on?'Watching now. You\'ll see a "Phone Check is watching" notification; it keeps going after a restart.':'Watch is off.';
+ if(!P)return;const on=P.watchOn();
+ $('wbtn').textContent=on?'Stop watching':'Start watching';$('w-t').textContent=on?'Watching now':'Watch is off';$('w-dot').className='dot '+(on?'ok':'');
  let log=[];try{log=JSON.parse(P.watchLog())}catch(e){}
- log=log.slice().reverse();
- const flag=e=>!e.screen||e.locked;
- const n=log.filter(flag).length;
- $('wlog').innerHTML=(n?`<div class="row bad"><span class="dot"></span><div><b>${n} use${n>1?'s':''} while the screen was off or locked</b><div class="sub">Check the times below. Face unlock and "Hey Google" or Bixby voice wake can also cause these.</div></div></div>`:'')+
-  (log.map(e=>`<div class="row ${flag(e)?'bad':'ok'}"><span class="dot"></span><div><b>${e.kind==='camera'?'Camera':'Microphone'} · ${when(e.t)}</b><div class="sub">${e.screen?(e.locked?'Screen on but locked':'Screen on'):'Screen OFF'} · ${e.secs<0?'still in use or not recorded':e.secs+' sec'}${e.app?' · app on screen: '+esc(e.app):''}</div></div></div>`).join('')||'<p class="mute">Nothing logged yet.</p>');
+ log=log.slice().reverse();const flag=e=>!e.screen||e.locked;const n=log.filter(flag).length;
+ $('wsum').innerHTML=n?`<div class="row bad"><span class="dot"></span><div><b>${n} use${n>1?'s':''} while the screen was off or locked</b><div class="sub">See History below. Face unlock and "Hey Google" or Bixby voice wake can cause these too.</div></div></div>`:'';
+ $('wlog').innerHTML=log.slice(0,80).map(e=>`<div class="row ${flag(e)?'bad':'ok'}"><span class="dot"></span><div><b>${e.kind==='camera'?'Camera':'Microphone'} · ${when(e.t)}</b><div class="sub">${e.screen?(e.locked?'Screen on but locked':'Screen on'):'Screen OFF'} · ${e.secs<0?'still in use or not recorded':e.secs+' sec'}${e.who?' · likely: '+esc(e.who):e.app?' · on screen: '+esc(e.app):''}</div></div></div>`).join('')||'<p class="mute">Nothing logged yet.</p>';
 }
+$('wbtn').onclick=()=>{if(!P)return;if(P.watchOn())P.watchStop();else{if(!P.hasPerm('notif'))P.requestPerm('notif');P.watchStart()}setTimeout(watch,400)};
+$('wclear').onclick=()=>{if(P){P.clearLog();watch()}};
+
+function scan(){
+ if(!P){$('vsub').textContent='Open this inside the Phone Check app.';return}
+ $('scan').textContent='Scanning…';$('scan').disabled=true;
+ setTimeout(()=>{try{data=JSON.parse(P.scan())}catch(e){data={error:String(e)}}$('scan').disabled=false;$('scan').textContent='Scan again';render()},50);
+}
+const has=(a,re)=>a.perms.some(p=>re.test(p));
+function render(){
+ if(!data)return;
+ if(data.error){$('vsub').textContent='Scan problem: '+data.error;return}
+ const dev=data.device||[],apps=data.apps||[];
+ const bad=dev.filter(d=>d.status==='bad').length+apps.filter(a=>a.score>=7).length;
+ const warn=dev.filter(d=>d.status==='warn').length+apps.filter(a=>a.score>=4&&a.score<7).length;
+ $('t-th').className='tile '+(bad?'on':warn?'amber':'good');$('th-v').textContent=bad?bad+' red':warn?warn+' amber':'All clear';
+ $('th-s').textContent=data.model+' · '+apps.length+' apps checked';
+ $('vsub').textContent=bad||warn?(bad+' red and '+warn+' amber warning signs. Red first below.'):'No warning signs found. Run Play Protect too.';
+ let list=apps.filter(a=>filter==='all'||!a.system);
+ if(filter==='risk')list=list.filter(a=>a.score>=4);
+ if(filter==='cam')list=apps.filter(a=>has(a,/Camera/));
+ if(filter==='mic')list=apps.filter(a=>has(a,/Microphone/));
+ if(filter==='loc')list=apps.filter(a=>has(a,/location/i));
+ list.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
+ $('count').textContent=list.length+' app'+(list.length===1?'':'s');
+ $('apps').innerHTML=list.map(a=>{const bl=blocked().includes(a.pkg);return `<div class="row ${lvl(a.score)}"><span class="dot"></span><div><b>${esc(a.name)}</b>${bl?' <span class="tag b">Internet blocked</span>':''}
+  <div class="sub">${esc(a.pkg)} · installed ${new Date(a.installed).toLocaleDateString('en-GB')}${a.system?' · system app':''}</div>
+  ${data.usage?`<div class="sub">Sent ${mb(a.up)} this week (${mb(a.bgUp)} in background) · ${a.lastUsed?'opened '+ago(a.lastUsed):'not opened in 30 days'}</div>`:''}
+  <div>${a.why.map(w=>`<span class="tag r">${esc(w)}</span>`).join('')}${a.perms.map(p=>`<span class="tag">${esc(p)}</span>`).join('')}</div></div>
+  <div class="acts"><button class="sm ${bl?'':'red'}" data-fw="${esc(a.pkg)}">${bl?'Unblock internet':'Block internet'}</button><button class="sm" data-info="${esc(a.pkg)}">Permissions</button>${a.system?'':`<button class="sm" data-del="${esc(a.pkg)}">Uninstall</button>`}</div></div>`}).join('')||'<p class="mute">Nothing here.</p>';
+ $('device').innerHTML=dev.map(d=>`<div class="row ${esc(d.status)}"><span class="dot"></span><div><b>${esc(d.title)}</b><div class="sub">${esc(d.detail)}</div></div>${d.action&&d.status!=='ok'?`<div class="acts"><button class="sm" data-s="${esc(d.action)}">Open settings</button></div>`:''}</div>`).join('');
+ dataList();
+}
+$('scan').onclick=scan;
+$('chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;filter=b.dataset.f;for(const x of $('chips').children)x.setAttribute('aria-pressed',x===b);render()};
+
+function dataList(){
+ if(!data||!data.usage)return;
+ const top=data.apps.filter(a=>a.up>0).sort((a,b)=>b.up-a.up).slice(0,20),max=top.length?top[0].up:1;
+ $('data').innerHTML=top.map(a=>{const sus=a.bgUp>20971520&&!a.system&&(!a.lastUsed||Date.now()-a.lastUsed>6048e5),bl=blocked().includes(a.pkg);return `<div class="row ${sus?'bad':'ok'}"><span class="dot"></span><div><b>${esc(a.name)} · ${mb(a.up)}</b>
+  <div style="height:8px;border-radius:4px;background:var(--line);margin:6px 0"><div style="height:8px;border-radius:4px;background:${sus?'var(--bad)':'var(--acc)'};width:${Math.max(2,a.up/max*100)}%"></div></div>
+  <div class="sub">${mb(a.bgUp)} in background · ${mb(a.mobUp)} on mobile data · ${a.lastUsed?'opened '+ago(a.lastUsed):'not opened in 30 days'}</div></div>
+  <div class="acts"><button class="sm ${bl?'':'red'}" data-fw="${esc(a.pkg)}">${bl?'Unblock internet':'Block internet'}</button></div></div>`}).join('')||'<p class="mute">No data recorded.</p>';
+}
+
+function block(){
+ if(!L)return;
+ const on=L.fw;$('fw-t').textContent=on?'Firewall is on':'Firewall is off';$('fw-dot').className='dot '+(on?'ok':'');
+ $('fw-d').textContent=blocked().length?blocked().length+' app'+(blocked().length>1?'s':'')+' cut off from the internet.':'No apps blocked yet. Block apps from the Apps tab.';
+ $('fwbtn').textContent=on?'Turn off':'Turn on';$('fwbtn').className='sm '+(on?'':'grn');
+ const at=(L.attempts||[]).slice().sort((a,b)=>b.n-a.n);
+ $('att').innerHTML=at.map(a=>`<div class="row ok"><span class="dot"></span><div><b>${esc(a.name)}</b><div class="sub">${a.n} connection attempt${a.n>1?'s':''} stopped</div></div></div>`).join('')||'<p class="mute">None yet.</p>';
+ const names={};(data&&data.apps||[]).forEach(a=>names[a.pkg]=a.name);
+ $('blist').innerHTML=blocked().map(p=>`<div class="row warn"><span class="dot"></span><div><b>${esc(names[p]||p)}</b><div class="sub">${esc(p)}</div></div><div class="acts"><button class="sm" data-fw="${esc(p)}">Unblock</button></div></div>`).join('')||'<p class="mute">None.</p>';
+}
+$('fwbtn').onclick=()=>{if(!P||!L)return;if(L.fw)P.fwStop();else P.fwStart();setTimeout(()=>{tick();block()},800)};
+$('lock').onclick=()=>{
+ if(!P)return;
+ if(!data){$('nav').children[1].click();scan();addFeed('Scan done; press Lockdown again on the Live tab','');return}
+ const pk=data.apps.filter(a=>a.score>=4&&!a.system).map(a=>a.pkg);
+ if(!pk.length){addFeed('Lockdown: no suspicious apps to block','ok');return}
+ P.fwBlockMany(JSON.stringify(pk));addFeed('Lockdown: blocked internet for '+pk.length+' app'+(pk.length>1?'s':''),'ok');
+ setTimeout(()=>{tick();render();block()},800);
+};
+window.onFw=()=>{tick();block()};
+
 function calls(){
  if(!P||!P.hasPerm('calls'))return;
  let c=[];try{c=JSON.parse(P.calls())}catch(e){}
  const risk=n=>{const x=n.replace(/[\s-]/g,'');if(/^(09|\+449|118|\+44118)/.test(x))return 'Premium-rate number';if(/^(00|\+)/.test(x)&&!/^(\+44|0044)/.test(x))return 'International call';return ''};
- $('calls').innerHTML=c.map(k=>{const r=risk(k.num);return `<div class="row ${r?'warn':'ok'}"><span class="dot"></span><div><b>${esc(k.name||k.num||'Hidden number')}</b><div class="sub">${k.name?esc(k.num)+' · ':''}${when(k.t)} · ${k.secs} sec${r?' · <b>'+r+'</b>':''}${!k.name?' · not in your contacts':''}</div></div></div>`}).join('')||'<p class="mute">No outgoing calls found.</p>';
+ $('calls').innerHTML=c.map(k=>{const r=risk(k.num);return `<div class="row ${r?'warn':'ok'}"><span class="dot"></span><div><b>${esc(k.name||k.num||'Hidden number')}</b><div class="sub">${k.name?esc(k.num)+' · ':''}${when(k.t)} · ${k.secs} sec${r?' · <b>'+r+'</b>':''}${!k.name?' · not in contacts':''}</div></div></div>`}).join('')||'<p class="mute">No outgoing calls found.</p>';
 }
-function dataList(){
- if(!data||!data.usage)return;
- const top=data.apps.filter(a=>a.up>0).sort((a,b)=>b.up-a.up).slice(0,15);
- const max=top.length?top[0].up:1;
- $('data').innerHTML=top.map(a=>`<div class="row ${a.bgUp>20971520&&!a.system&&(!a.lastUsed||Date.now()-a.lastUsed>6048e5)?'bad':'ok'}"><span class="dot"></span><div><b>${esc(a.name)} · ${mb(a.up)}</b>
-  <div style="height:8px;border-radius:4px;background:var(--line);margin:6px 0"><div style="height:8px;border-radius:4px;background:var(--warn);width:${Math.max(2,a.up/max*100)}%"></div></div>
-  <div class="sub">${mb(a.bgUp)} in background · ${mb(a.mobUp)} on mobile data · ${a.lastUsed?'last opened '+ago(a.lastUsed):'not opened in 30 days'}</div></div></div>`).join('')||'<p class="mute">No data recorded.</p>';
+function setup(){
+ if(!P)return;
+ const items=[['usage','Usage access','Needed to see data use and to name the app using your camera or mic. Find Phone Check and turn it on.',P.hasUsage(),'Turn on'],
+  ['calls','Call log','Lists calls made from this phone. Stays on your phone.',P.hasPerm('calls'),'Allow'],
+  ['notif','Notifications','Keeps the camera and mic watch running.',P.hasPerm('notif'),'Allow']];
+ $('setup').innerHTML=items.map(([id,t,d,on,b])=>`<div class="row ${on?'ok':'warn'}"><span class="dot"></span><div><b>${t}${on?' is on':''}</b><div class="sub">${d}</div></div>${on?'':`<div class="acts"><button class="sm grn" data-p="${id}">${b}</button></div>`}</div>`).join('');
 }
-
-function scan(){
- if(!P){$('verdict').textContent='Open this inside the Phone Check app.';return}
- $('verdict').textContent='Scanning…';$('scan').disabled=true;
- setTimeout(()=>{
-  try{data=JSON.parse(P.scan())}catch(e){data={error:String(e)}}
-  $('scan').disabled=false;$('scan').textContent='Scan again';render();
- },50);
-}
-function render(){
- if(!data)return;
- if(data.error){$('verdict').textContent='Scan problem';$('vsub').textContent=data.error;return}
- $('model').textContent=data.model+' · Android '+data.android;
- const dev=data.device||[],apps=data.apps||[];
- const bad=dev.filter(d=>d.status==='bad').length+apps.filter(a=>a.score>=7).length;
- const warn=dev.filter(d=>d.status==='warn').length+apps.filter(a=>a.score>=4&&a.score<7).length;
- const h=$('hero');h.className='hero '+(bad?'bad':warn?'warn':'ok');
- $('verdict').textContent=bad?bad+' thing'+(bad>1?'s':'')+' need checking now':warn?warn+' thing'+(warn>1?'s':'')+' worth a look':'No warning signs found';
- $('vsub').textContent='Checked '+apps.length+' apps and '+dev.length+' phone settings. '+(bad||warn?'Red and amber items are below.':'That\'s a good sign, but run Play Protect too.');
- dataList();
- $('device').innerHTML=dev.map(d=>`<div class="row ${esc(d.status)}"><span class="dot"></span><div><b>${esc(d.title)}</b><div class="sub">${esc(d.detail)}</div></div>${d.action&&d.status!=='ok'?`<div class="acts"><button data-s="${esc(d.action)}">Open settings</button></div>`:''}</div>`).join('');
- let list=apps.filter(a=>filter==='all'||!a.system);
- if(filter==='risk')list=list.filter(a=>a.score>=4);
- list.sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
- $('count').textContent=list.length+' app'+(list.length===1?'':'s')+(filter==='risk'?' with warning signs':'');
- $('apps').innerHTML=list.map(a=>{
-  const d=new Date(a.installed);
-  return `<div class="row ${lvl(a.score)}"><span class="dot"></span><div><b>${esc(a.name)}</b>
-  <div class="sub">${esc(a.pkg)} · installed ${d.toLocaleDateString('en-GB')}${a.system?' · system app':''}</div>
-  ${data.usage?`<div class="sub">Sent ${mb(a.up)} this week (${mb(a.bgUp)} in background) · ${a.lastUsed?'last opened '+ago(a.lastUsed):'not opened in 30 days'}</div>`:''}
-  <div>${a.why.map(w=>`<span class="tag r">${esc(w)}</span>`).join('')}${a.perms.map(p=>`<span class="tag">${esc(p)}</span>`).join('')}</div></div>
-  <div class="acts"><button data-info="${esc(a.pkg)}">App info</button>${a.system?'':`<button data-del="${esc(a.pkg)}">Uninstall</button>`}</div></div>`}).join('')||'<p class="mute">Nothing here.</p>';
-}
-$('scan').onclick=scan;
-$('wbtn').onclick=()=>{if(!P)return;if(P.watchOn())P.watchStop();else{if(!P.hasPerm('notif'))P.requestPerm('notif');P.watchStart()}setTimeout(watch,300)};
-$('wclear').onclick=()=>{if(P){P.clearLog();watch()}};
 window.onPerm=()=>{setup();calls()};
-$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;filter=b.dataset.f;for(const x of $('tabs').children)x.setAttribute('aria-pressed',x===b);render()};
+
 document.body.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||!P)return;
  if(b.dataset.p){if(b.dataset.p==='usage')P.openUsage();else P.requestPerm(b.dataset.p)}
+ else if(b.dataset.fw){const now=P.fwToggle(b.dataset.fw);addFeed((now?'Blocked internet for ':'Unblocked ')+b.dataset.fw,now?'ok':'');
+  if(now&&L&&!L.fwWanted)P.fwStart();setTimeout(()=>{tick();render();block()},600)}
  else if(b.dataset.s)P.settings(b.dataset.s);
  else if(b.dataset.info)P.appInfo(b.dataset.info);
  else if(b.dataset.del)P.uninstall(b.dataset.del);
 });
 let backed=false;
-window.onBack=()=>{setup();watch();calls();if(data&&backed)scan();backed=true};
-setup();watch();calls();
+window.onBack=()=>{setup();watch();tick();block();if(data&&backed)scan();backed=true};
+tick();watch();setup();
+if(P&&!P.hasUsage())addFeed('Turn on usage access (Phone tab) so Phone Check can name apps','');
 }
 </script>
 </body>

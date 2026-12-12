@@ -131,6 +131,7 @@ public class WatchService extends Service {
             o.put("screen", pw != null && pw.isInteractive());
             o.put("locked", km != null && km.isKeyguardLocked());
             o.put("app", foregroundApp());
+            o.put("who", Suspects.summary(Suspects.find(this, "camera".equals(kind) ? android.Manifest.permission.CAMERA : android.Manifest.permission.RECORD_AUDIO)));
             o.put("secs", -1);
             a.put(o);
             JSONArray out = a;
