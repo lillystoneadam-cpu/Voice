@@ -1,6 +1,13 @@
 package uk.lillystone.phonecheck;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.usage.NetworkStats;
+import android.app.usage.NetworkStatsManager;
+import android.app.usage.UsageStats;
+import android.app.usage.UsageStatsManager;
+import android.database.Cursor;
+import android.provider.CallLog;
 import android.app.AppOpsManager;
 import android.app.KeyguardManager;
 import android.app.admin.DevicePolicyManager;
@@ -43,6 +50,7 @@ public class MainActivity extends Activity {
         RISKY.put("android.permission.READ_SMS", new Object[]{"Reads your texts", 2});
         RISKY.put("android.permission.RECEIVE_SMS", new Object[]{"Sees incoming texts", 2});
         RISKY.put("android.permission.SEND_SMS", new Object[]{"Can send texts", 2});
+        RISKY.put("android.permission.CALL_PHONE", new Object[]{"Can make phone calls", 2});
         RISKY.put("android.permission.READ_CALL_LOG", new Object[]{"Reads call history", 2});
         RISKY.put("android.permission.PROCESS_OUTGOING_CALLS", new Object[]{"Sees outgoing calls", 2});
         RISKY.put("android.permission.RECORD_AUDIO", new Object[]{"Microphone", 1});
@@ -189,6 +197,65 @@ public class MainActivity extends Activity {
         return a;
     }
 
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (web != null) web.post(() -> web.evaluateJavascript("window.onPerm&&onPerm()", null));
+    }
+
+    private boolean hasUsage() {
+        try {
+            AppOpsManager ops = (AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
+            return opAllowed(ops, AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), getPackageName());
+        } catch (Exception e) { return false; }
+    }
+
+    /** uid -> {sent, received, sentInBackground, receivedInBackground, sentOnMobile} over the last 7 days. */
+    private Map<Integer, long[]> traffic() {
+        Map<Integer, long[]> m = new HashMap<>();
+        if (!hasUsage()) return m;
+        NetworkStatsManager nsm = (NetworkStatsManager) getSystemService(Context.NETWORK_STATS_SERVICE);
+        long end = System.currentTimeMillis(), start = end - 7L * 24 * 3600 * 1000;
+        int[] types = {ConnectivityManager.TYPE_WIFI, ConnectivityManager.TYPE_MOBILE};
+        for (int type : types) {
+            NetworkStats ns = null;
+            try {
+                ns = nsm.querySummary(type, null, start, end);
+                NetworkStats.Bucket b = new NetworkStats.Bucket();
+                while (ns.hasNextBucket()) {
+                    ns.getNextBucket(b);
+                    long[] v = m.get(b.getUid());
+                    if (v == null) { v = new long[5]; m.put(b.getUid(), v); }
+                    v[0] += b.getTxBytes(); v[1] += b.getRxBytes();
+                    if (b.getState() != NetworkStats.Bucket.STATE_FOREGROUND) { v[2] += b.getTxBytes(); v[3] += b.getRxBytes(); }
+                    if (type == ConnectivityManager.TYPE_MOBILE) v[4] += b.getTxBytes();
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (ns != null) ns.close();
+            }
+        }
+        return m;
+    }
+
+    private Map<String, Long> lastUsed() {
+        Map<String, Long> m = new HashMap<>();
+        if (!hasUsage()) return m;
+        try {
+            UsageStatsManager usm = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
+            long end = System.currentTimeMillis(), start = end - 30L * 24 * 3600 * 1000;
+            Map<String, UsageStats> all = usm.queryAndAggregateUsageStats(start, end);
+            for (Map.Entry<String, UsageStats> e : all.entrySet())
+                if (e.getValue().getTotalTimeInForeground() > 0) m.put(e.getKey(), e.getValue().getLastTimeUsed());
+        } catch (Exception ignored) { }
+        return m;
+    }
+
+    private static String mb(long bytes) {
+        if (bytes >= 1024L * 1024 * 1024) return String.format(java.util.Locale.UK, "%.1f GB", bytes / 1073741824.0);
+        return String.format(java.util.Locale.UK, "%.0f MB", bytes / 1048576.0);
+    }
+
     private class Bridge {
         @JavascriptInterface
         public String scan() {
@@ -204,6 +271,10 @@ public class MainActivity extends Activity {
                 List<ComponentName> act = dpm == null ? null : dpm.getActiveAdmins();
                 if (act != null) for (ComponentName c : act) admins.add(c.getPackageName());
 
+                Map<Integer, long[]> net = traffic();
+                Map<String, Long> used = lastUsed();
+                boolean usage = hasUsage();
+                long now = System.currentTimeMillis(), week = 7L * 24 * 3600 * 1000;
                 List<PackageInfo> pkgs = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS);
                 if (pkgs == null) pkgs = Collections.emptyList();
                 JSONArray apps = new JSONArray();
@@ -235,6 +306,15 @@ public class MainActivity extends Activity {
                             if (granted && r != null) { score += (Integer) r[1]; perms.put(r[0]); }
                         }
                     }
+                    long[] t = net.get(ai.uid);
+                    Long lu = used.get(pi.packageName);
+                    boolean openedThisWeek = lu != null && now - lu < week;
+                    if (usage && t != null) {
+                        long bgUp = t[2];
+                        if (!system && !openedThisWeek && bgUp > 20L * 1048576) { score += 3; why.put("Sent " + mb(bgUp) + " in the background this week without you opening it"); }
+                        else if (!system && bgUp > 300L * 1048576) { score += 1; why.put("Sent " + mb(bgUp) + " in the background this week"); }
+                    }
+                    if (usage && !system && lu == null && !launcher && pi.firstInstallTime < now - week) { score += 1; why.put("Never opened by you in 30 days"); }
                     if (system && !updatedSystem) score = Math.max(0, score - 4);
 
                     JSONObject o = new JSONObject();
@@ -246,9 +326,15 @@ public class MainActivity extends Activity {
                     o.put("score", score);
                     o.put("why", why);
                     o.put("perms", perms);
+                    o.put("up", t == null ? 0 : t[0]);
+                    o.put("down", t == null ? 0 : t[1]);
+                    o.put("bgUp", t == null ? 0 : t[2]);
+                    o.put("mobUp", t == null ? 0 : t[4]);
+                    o.put("lastUsed", lu == null ? 0 : lu);
                     apps.put(o);
                 }
                 root.put("apps", apps);
+                root.put("usage", usage);
                 root.put("device", deviceChecks(pm));
                 root.put("model", Build.MANUFACTURER + " " + Build.MODEL);
                 root.put("android", Build.VERSION.RELEASE);
@@ -257,6 +343,86 @@ public class MainActivity extends Activity {
             }
             return root.toString();
         }
+
+        @JavascriptInterface
+        public boolean hasUsage() { return MainActivity.this.hasUsage(); }
+
+        @JavascriptInterface
+        public void openUsage() {
+            try {
+                Intent i = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS, Uri.parse("package:" + getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception e) {
+                go(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
+            }
+        }
+
+        private String perm(String name) {
+            if ("calls".equals(name)) return Manifest.permission.READ_CALL_LOG;
+            if ("notif".equals(name)) return Build.VERSION.SDK_INT >= 33 ? Manifest.permission.POST_NOTIFICATIONS : null;
+            return null;
+        }
+
+        @JavascriptInterface
+        public boolean hasPerm(String name) {
+            String p = perm(name);
+            return p == null || checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED;
+        }
+
+        @JavascriptInterface
+        public void requestPerm(String name) {
+            String p = perm(name);
+            if (p == null) return;
+            runOnUiThread(() -> requestPermissions(new String[]{p}, 7));
+        }
+
+        @JavascriptInterface
+        public String calls() {
+            JSONArray a = new JSONArray();
+            if (checkSelfPermission(Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return a.toString();
+            Cursor c = null;
+            try {
+                c = getContentResolver().query(CallLog.Calls.CONTENT_URI,
+                        new String[]{CallLog.Calls.NUMBER, CallLog.Calls.DATE, CallLog.Calls.DURATION, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE},
+                        CallLog.Calls.TYPE + "=?", new String[]{String.valueOf(CallLog.Calls.OUTGOING_TYPE)},
+                        CallLog.Calls.DATE + " DESC");
+                int n = 0;
+                while (c != null && c.moveToNext() && n++ < 60) {
+                    JSONObject o = new JSONObject();
+                    o.put("num", c.getString(0) == null ? "" : c.getString(0));
+                    o.put("t", c.getLong(1));
+                    o.put("secs", c.getLong(2));
+                    o.put("name", c.getString(3) == null ? "" : c.getString(3));
+                    a.put(o);
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (c != null) c.close();
+            }
+            return a.toString();
+        }
+
+        @JavascriptInterface
+        public void watchStart() {
+            WatchService.prefs(MainActivity.this).edit().putBoolean("on", true).apply();
+            try { startForegroundService(new Intent(MainActivity.this, WatchService.class)); } catch (Exception ignored) { }
+        }
+
+        @JavascriptInterface
+        public void watchStop() {
+            WatchService.prefs(MainActivity.this).edit().putBoolean("on", false).apply();
+            stopService(new Intent(MainActivity.this, WatchService.class));
+        }
+
+        @JavascriptInterface
+        public boolean watchOn() { return WatchService.prefs(MainActivity.this).getBoolean("on", false); }
+
+        @JavascriptInterface
+        public String watchLog() { return WatchService.prefs(MainActivity.this).getString("log", "[]"); }
+
+        @JavascriptInterface
+        public void clearLog() { WatchService.prefs(MainActivity.this).edit().putString("log", "[]").apply(); }
 
         @JavascriptInterface
         public void appInfo(String pkg) {
@@ -278,6 +444,7 @@ public class MainActivity extends Activity {
                 case "vpn": a = Settings.ACTION_VPN_SETTINGS; break;
                 case "lock": case "security": a = Settings.ACTION_SECURITY_SETTINGS; break;
                 case "update": a = "android.settings.SYSTEM_UPDATE_SETTINGS"; break;
+                case "privacy": a = "android.settings.PRIVACY_SETTINGS"; break;
                 case "protect":
                     try {
                         Intent i = new Intent();
