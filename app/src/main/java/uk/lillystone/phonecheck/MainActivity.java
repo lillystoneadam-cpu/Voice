@@ -556,6 +556,14 @@ public class MainActivity extends Activity {
         public void clearLog() { WatchService.prefs(MainActivity.this).edit().putString("log", "[]").apply(); }
 
         @JavascriptInterface
+        public void myInfo() {
+            go(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+        }
+
+        @JavascriptInterface
+        public void usageList() { go(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
+
+        @JavascriptInterface
         public void appInfo(String pkg) {
             go(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg)));
         }

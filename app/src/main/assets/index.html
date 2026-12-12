@@ -28,8 +28,8 @@ button.sm{min-height:38px;padding:5px 11px;font-size:13px}
 .top h1{font-size:22px;margin:0;flex:1}
 .live{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--ok)}
 .live i{width:8px;height:8px;border-radius:50%;background:var(--ok);animation:pulse 1.2s infinite}
-.nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px}
-.nav button{flex:none;min-height:38px;border-radius:20px;font-size:14px}
+.nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding-bottom:10px}
+.nav button{min-height:40px;border-radius:20px;font-size:12px;padding:4px 2px}
 .nav button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 </style>
 <div class="bar"><div class="w">
@@ -145,6 +145,8 @@ button.sm{min-height:38px;padding:5px 11px;font-size:13px}
 <section class="view" id="v-phone">
   <h2>Give Phone Check access</h2>
   <div id="setup"></div>
+  <div class="row warn"><span class="dot"></span><div><b>Usage access won't turn on?</b><div class="sub">1. Tap <b>Open Phone Check settings</b>. 2. Tap <b>⋮</b> top right, then <b>Allow restricted settings</b> (if it's not there, try Usage access once first, then come back). 3. Tap <b>Open usage access list</b> and switch on Phone Check.</div></div>
+   <div class="acts"><button class="sm grn" id="myinfo">Open Phone Check settings</button><button class="sm" id="ulist">Open usage access list</button></div></div>
   <h2>Phone settings</h2>
   <div id="device"><p class="mute">Scan in the Apps tab to check these.</p></div>
   <h2>Also do this</h2>
@@ -294,6 +296,8 @@ function setup(){
  $('setup').innerHTML=items.map(([id,t,d,on,b])=>`<div class="row ${on?'ok':'warn'}"><span class="dot"></span><div><b>${t}${on?' is on':''}</b><div class="sub">${d}</div></div>${on?'':`<div class="acts"><button class="sm grn" data-p="${id}">${b}</button></div>`}</div>`).join('');
 }
 window.onPerm=()=>{setup();calls()};
+$('myinfo').onclick=()=>P&&P.myInfo();
+$('ulist').onclick=()=>P&&P.usageList();
 
 document.body.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b||!P)return;
