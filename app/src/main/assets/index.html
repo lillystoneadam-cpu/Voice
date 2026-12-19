@@ -84,18 +84,22 @@ nav button.live .dot{display:block}
 .pick label{font:500 11px var(--mono);color:var(--dim);text-transform:uppercase}
 
 /* table */
-table{width:100%;border-collapse:collapse}
-th{font:500 10px var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.06em;padding:8px 4px;text-align:center;border-bottom:1px solid var(--rule2);position:sticky;top:0}
-td{padding:9px 4px;border-bottom:1px solid var(--rule);text-align:center;font:500 14px var(--mono)}
-td.tm{text-align:left;font:600 15px var(--cond);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42vw}
-td.tm img{width:18px;height:18px;object-fit:contain;vertical-align:-4px;margin-right:8px}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+.lt th:nth-child(1){width:26px}.lt th:nth-child(3),.lt th:nth-child(4),.lt th:nth-child(5),.lt th:nth-child(6){width:21px}
+.lt th:nth-child(7){width:30px}.lt th:nth-child(8){width:28px}.lt th:nth-child(9){width:64px}
+.et th:nth-child(1){width:26px}.et th:nth-child(3){width:74px}.et th:nth-child(4){width:24px}.et th:nth-child(5){width:32px}.et th:nth-child(6){width:30px}.et th:nth-child(7){width:38px}
+.et td:nth-child(3){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+th{font:500 10px var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:0;padding:8px 1px;text-align:center;border-bottom:1px solid var(--rule2);position:sticky;top:0}
+td{padding:9px 1px;border-bottom:1px solid var(--rule);text-align:center;font:500 13px var(--mono)}
+td.tm{text-align:left;font:600 15px var(--cond);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px}
+td.tm img{width:17px;height:17px;object-fit:contain;vertical-align:-4px;margin-right:6px}
 td.pos{width:30px;color:var(--dim);position:relative}
 td.pos i{position:absolute;left:0;top:6px;bottom:6px;width:3px}
 td.pts{font-weight:600;color:var(--paper)}
 tr.me td{background:rgba(255,212,0,.08)}
 tr.me td.tm{color:var(--sig)}
-.form{display:inline-flex;gap:2px}
-.form b{width:14px;height:14px;font:700 9px/14px var(--mono);color:var(--ink);text-align:center}
+.form{display:inline-flex;gap:1px}
+.form b{width:11px;height:13px;font:700 8px/13px var(--mono);color:var(--ink);text-align:center}
 .form .W{background:var(--win)}.form .D{background:var(--draw)}.form .L{background:var(--loss)}
 .key{display:flex;flex-wrap:wrap;gap:6px 14px;padding:12px 16px;font-size:12px;color:var(--dim)}
 .key span{display:flex;align-items:center;gap:6px}
@@ -523,9 +527,9 @@ async function renderTables(){
     const top=code==='eur.top';
     try{const rows=await euroTable(top);if(tab!=='tables')return;const fids=favIds();
       $('#tb').innerHTML=`<div class="note">${top?'The 30 best':'The 30 worst'} teams across ${EURO_CODES.length} European leagues right now, ranked on points per game so leagues with different numbers of games compare fairly. Teams need 5+ games.</div>
-      <table><thead><tr><th>#</th><th style="text-align:left">Team</th><th>Lge</th><th>P</th><th>GD</th><th>Pts</th><th>PPG</th></tr></thead><tbody>${rows.map((r,i)=>`<tr class="${fids.has(r.t.id)?'me':''}"><td class="pos">${i+1}</td>
+      <table class="et"><thead><tr><th>#</th><th style="text-align:left">Team</th><th>Lge</th><th>P</th><th>GD</th><th>Pts</th><th>PPG</th></tr></thead><tbody>${rows.map((r,i)=>`<tr class="${fids.has(r.t.id)?'me':''}"><td class="pos">${i+1}</td>
         <td class="tm">${img(r.t.logos&&r.t.logos[0]&&r.t.logos[0].href)}${esc(r.t.shortDisplayName||r.t.displayName)}</td>
-        <td style="font-size:11px;color:var(--dim)">${esc((LG[r.code]?LG[r.code].cc:'')+' '+ordinal(r.pos))}<br>${esc(LG[r.code]?LG[r.code].name:'')}</td>
+        <td style="font-size:10px;color:var(--dim);line-height:1.25">${esc((LG[r.code]?LG[r.code].cc:'')+' '+ordinal(r.pos))}<br>${esc(LG[r.code]?LG[r.code].name:'')}</td>
         <td>${r.gp}</td><td>${r.gd>0?'+':''}${r.gd}</td><td>${r.pts}</td><td class="pts">${r.ppg.toFixed(2)}</td></tr>`).join('')}</tbody></table>`;
     }catch(e){$('#tb').innerHTML='<div class="err">Couldn\'t load the European tables.</div>'}
     return;
@@ -540,7 +544,7 @@ async function renderTables(){
     groups.forEach(g=>{
       const rows=g.standings.entries.map(e=>{const s={};(e.stats||[]).forEach(x=>s[x.name]=x);return {e,s}}).sort((a,b)=>((a.s.rank||{}).value||0)-((b.s.rank||{}).value||0));
       if(groups.length>1)html+=`<div class="lgh" style="position:static"><h3>${esc(g.name)}</h3></div>`;
-      html+=`<table><thead><tr><th>#</th><th style="text-align:left">Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th><th>Form</th></tr></thead><tbody>`;
+      html+=`<table class="lt"><thead><tr><th>#</th><th style="text-align:left">Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th><th>Form</th></tr></thead><tbody>`;
       const n=rows.length;
       rows.forEach(({e,s},i)=>{const t=e.team;const v=k=>s[k]?s[k].displayValue:'';
         const pos=+(v('rank')||i+1),zk=groups.length===1?zoneOf(code,pos,n):null,nk=groups.length===1&&i<n-1?zoneOf(code,pos+1,n):null;
