@@ -5,6 +5,8 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
@@ -25,7 +27,7 @@ import org.json.JSONObject;
 
 /** Background watcher: polls live scores for followed teams/leagues, raises goal alerts, and scans YouTube for live football. */
 public class GoalService extends Service {
-    static final String CH_WATCH = "watch", CH_GOAL = "goals2";
+    static final String CH_WATCH = "watch", CH_GOAL = "goals2", CH_QUIET = "goals_custom", CH_LOCK = "lock";
     static final int ID_WATCH = 1;
     static final String ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer/";
 
@@ -55,7 +57,37 @@ public class GoalService extends Service {
         g.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
                 new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).build());
         nm.createNotificationChannel(g);
+        NotificationChannel q = new NotificationChannel(CH_QUIET, "Goal alerts (team sound)", NotificationManager.IMPORTANCE_HIGH);
+        q.setSound(null, null);
+        q.enableVibration(true);
+        q.setVibrationPattern(new long[]{0, 400, 150, 400, 150, 800});
+        q.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(q);
+        NotificationChannel l = new NotificationChannel(CH_LOCK, "Lock screen scores", NotificationManager.IMPORTANCE_HIGH);
+        l.setSound(null, null);
+        l.enableVibration(false);
+        l.setShowBadge(false);
+        nm.createNotificationChannel(l);
     }
+
+    /** When the screen goes off, queue the live-scores screen so it is what shows when the phone is woken. */
+    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (!"1".equals(Prefs.get(c, "lockScores", "0"))) return;
+            Intent li = new Intent(c, LockActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent pi = PendingIntent.getActivity(c, 7, li, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification n = new Notification.Builder(c, CH_LOCK)
+                    .setSmallIcon(R.drawable.ic_notif)
+                    .setContentTitle("Live scores")
+                    .setCategory(Notification.CATEGORY_STATUS)
+                    .setVisibility(Notification.VISIBILITY_PUBLIC)
+                    .setFullScreenIntent(pi, true)
+                    .setTimeoutAfter(3000)
+                    .build();
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            nm.notify(8, n);
+        }
+    };
 
     @Override public void onCreate() {
         super.onCreate();
@@ -65,6 +97,7 @@ public class GoalService extends Service {
         h = new Handler(thread.getLooper());
         wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vidi:live");
         wake.setReferenceCounted(false);
+        registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -180,7 +213,7 @@ public class GoalService extends Service {
                         String teamName = teamId.equals(hId) ? home.getJSONObject("team").optString("displayName") : away.getJSONObject("team").optString("displayName");
                         String logo = teamId.equals(hId) ? home.getJSONObject("team").optString("logo") : away.getJSONObject("team").optString("logo");
                         String kind = g.optBoolean("ownGoal") ? "Own goal" : g.optBoolean("penaltyKick") ? "Penalty" : "Goal";
-                        goalAlert(kind, scorer.isEmpty() ? "Goal" : scorer, teamName, clock, line, leagueName, logo, favIds.contains(teamId));
+                        goalAlert(kind, scorer.isEmpty() ? "Goal" : scorer, teamName, clock, line, leagueName, logo, favIds.contains(teamId), teamId);
                     }
                 }
                 if (ftAlerts && isFav && "post".equals(state) && !firstLook) {
@@ -205,7 +238,9 @@ public class GoalService extends Service {
         return live;
     }
 
-    private void goalAlert(String kind, String scorer, String team, String minute, String line, String league, String logo, boolean forFav) {
+    private void goalAlert(String kind, String scorer, String team, String minute, String line, String league, String logo, boolean forFav, String teamId) {
+        String snd = g_ownGoalSafe(kind) ? Sound.forTeam(this, teamId, forFav) : "";
+        boolean custom = Sound.play(this, snd);
         Intent gi = new Intent(this, GoalActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra("kind", kind).putExtra("scorer", scorer).putExtra("team", team)
@@ -213,7 +248,7 @@ public class GoalService extends Service {
                 .putExtra("logo", logo).putExtra("fav", forFav);
         int id = alertId++;
         PendingIntent full = PendingIntent.getActivity(this, id, gi, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification n = new Notification.Builder(this, CH_GOAL)
+        Notification n = new Notification.Builder(this, custom ? CH_QUIET : CH_GOAL)
                 .setSmallIcon(R.drawable.ic_notif)
                 .setContentTitle("⚽ " + kind.toUpperCase() + " – " + team)
                 .setContentText(scorer + " " + minute + "   " + line)
@@ -239,16 +274,19 @@ public class GoalService extends Service {
         getSystemService(NotificationManager.class).notify(alertId++, n);
     }
 
+    private static boolean g_ownGoalSafe(String kind) { return !"Own goal".equals(kind); }
+
     /** Used by the "Test alert" button in settings. */
-    static void test(Context c) {
+    static void test(Context c, String teamId) {
         channels(c);
+        boolean custom = teamId != null && !teamId.isEmpty() && Sound.play(c, Sound.forTeam(c, teamId, true));
         Intent gi = new Intent(c, GoalActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("kind", "Goal").putExtra("scorer", "Test Scorer").putExtra("team", "Your Team")
                 .putExtra("minute", "90'+3'").putExtra("line", "Your Team 2 – 1 Rivals").putExtra("league", "Test alert")
                 .putExtra("fav", true);
         PendingIntent full = PendingIntent.getActivity(c, 99, gi, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification n = new Notification.Builder(c, CH_GOAL)
+        Notification n = new Notification.Builder(c, custom ? CH_QUIET : CH_GOAL)
                 .setSmallIcon(R.drawable.ic_notif)
                 .setContentTitle("⚽ GOAL – Your Team")
                 .setContentText("Test Scorer 90'+3'   Your Team 2 – 1 Rivals")
@@ -264,6 +302,7 @@ public class GoalService extends Service {
     @Override public void onDestroy() {
         h.removeCallbacksAndMessages(null);
         thread.quitSafely();
+        try { unregisterReceiver(screenOff); } catch (Exception ignored) { }
         if (wake.isHeld()) wake.release();
         super.onDestroy();
     }

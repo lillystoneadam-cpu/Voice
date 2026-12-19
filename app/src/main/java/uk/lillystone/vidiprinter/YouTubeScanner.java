@@ -12,9 +12,17 @@ import org.json.JSONObject;
 /** Looks through YouTube's public "Live" search results for football being streamed right now. */
 final class YouTubeScanner {
     static final String[] QUERIES = {
-        "football live", "live football match", "soccer live stream", "non league football live",
-        "football live stream today", "futbol en vivo", "calcio in diretta", "fussball live",
-        "football en direct", "indian super league live", "women's football live", "grassroots football live"
+        "football live", "live football match", "soccer live stream", "football live stream today",
+        "non league football live", "grassroots football live", "sunday league football live", "academy football live",
+        "u21 football live", "u18 football live", "women's football live", "wsl live", "futsal live", "beach soccer live",
+        "fifa+ live", "dazn football live", "club tv live match", "pre season friendly live", "fa cup live", "fa vase live",
+        "futbol en vivo", "fútbol en vivo hoy", "futebol ao vivo", "cazetv ao vivo", "calcio in diretta", "serie c diretta",
+        "fussball live", "fußball live regionalliga", "football en direct", "voetbal live", "piłka nożna na żywo",
+        "fotboll live", "fotball direkte", "canlı maç", "nogomet uživo", "fudbal uživo", "футбол прямой эфир",
+        "كرة القدم بث مباشر", "sepak bola live", "bóng đá trực tiếp", "サッカー ライブ", "축구 생중계",
+        "indian super league live", "i-league live", "isl live", "a-league live", "j league live", "k league live",
+        "mls next pro live", "usl live", "nwsl live", "liga mx en vivo", "copa libertadores en vivo", "psl live south africa",
+        "npfl live", "egyptian league live", "saudi league live", "college soccer live"
     };
     static final String[] SKIP = {
         "efootball", "e-football", "fifa 2", "fc 2", "fc2", "pes 20", "pes20", "simulation", "gameplay",
@@ -27,7 +35,18 @@ final class YouTubeScanner {
     static synchronized int scan(Context ctx) {
         JSONArray out = new JSONArray();
         Set<String> seen = new HashSet<>();
-        for (String q : QUERIES) {
+        java.util.List<String[]> qs = new java.util.ArrayList<>();
+        try {
+            JSONArray extra = new JSONArray(Prefs.get(ctx, "yt_extra", "[]"));
+            for (int i = 0; i < extra.length() && i < 14; i++) {
+                JSONObject x = extra.getJSONObject(i);
+                qs.add(new String[]{x.optString("q"), x.optString("label")});
+            }
+        } catch (Exception ignored) { }
+        for (String q : QUERIES) qs.add(new String[]{q, ""});
+        for (String[] pair : qs) {
+            String q = pair[0];
+            String label = pair[1];
             try {
                 String url = "https://www.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8") + "&sp=EgJAAQ%253D%253D&hl=en&gl=GB";
                 String html = Net.get(url, COOKIE);
@@ -38,7 +57,7 @@ final class YouTubeScanner {
                 int e = html.indexOf(";</script>", s);
                 if (s < 0 || e < 0) continue;
                 JSONObject data = new JSONObject(html.substring(s, e));
-                walk(data, out, seen, q);
+                walk(data, out, seen, q, label);
             } catch (Exception ignored) { }
         }
         Prefs.put(ctx, "yt_live", out.toString());
@@ -46,20 +65,20 @@ final class YouTubeScanner {
         return out.length();
     }
 
-    private static void walk(Object node, JSONArray out, Set<String> seen, String q) {
+    private static void walk(Object node, JSONArray out, Set<String> seen, String q, String label) {
         if (node instanceof JSONObject) {
             JSONObject o = (JSONObject) node;
             JSONObject vr = o.optJSONObject("videoRenderer");
-            if (vr != null) consider(vr, out, seen, q);
+            if (vr != null) consider(vr, out, seen, q, label);
             Iterator<String> it = o.keys();
             while (it.hasNext()) {
                 String k = it.next();
                 if (k.equals("videoRenderer")) continue;
-                walk(o.opt(k), out, seen, q);
+                walk(o.opt(k), out, seen, q, label);
             }
         } else if (node instanceof JSONArray) {
             JSONArray a = (JSONArray) node;
-            for (int i = 0; i < a.length(); i++) walk(a.opt(i), out, seen, q);
+            for (int i = 0; i < a.length(); i++) walk(a.opt(i), out, seen, q, label);
         }
     }
 
@@ -73,7 +92,7 @@ final class YouTubeScanner {
         return b.toString();
     }
 
-    private static void consider(JSONObject vr, JSONArray out, Set<String> seen, String q) {
+    private static void consider(JSONObject vr, JSONArray out, Set<String> seen, String q, String label) {
         String id = vr.optString("videoId");
         if (id.isEmpty() || seen.contains(id)) return;
         String raw = vr.toString();
@@ -82,7 +101,7 @@ final class YouTubeScanner {
         String title = text(vr.optJSONObject("title"));
         String lower = title.toLowerCase(Locale.ROOT);
         for (String s : SKIP) if (lower.contains(s)) return;
-        boolean footy = lower.matches(".*(football|soccer|futbol|fútbol|calcio|fussball|fußball|voetbal| vs | v | vs\\.|league|cup|fc |united|city|town|rovers|athletic|en vivo|direct|diretta).*");
+        boolean footy = !label.isEmpty() || lower.matches(".*(football|soccer|futbol|fútbol|calcio|fussball|fußball|voetbal|futebol|futsal|piłka|fotboll|fotball|maç|nogomet|fudbal|футбол|كرة|sepak bola|bóng đá|サッカー|축구|ao vivo|na żywo|uživo|direkte|trực tiếp| vs | v | vs\\.|league|cup|fc |united|city|town|rovers|athletic|en vivo|direct|diretta).*");
         if (!footy) return;
         seen.add(id);
         try {
@@ -93,6 +112,7 @@ final class YouTubeScanner {
             v.put("viewers", text(vr.optJSONObject("viewCountText")));
             v.put("watchalong", lower.contains("watchalong") || lower.contains("watch along") || lower.contains("reaction") || lower.contains("audio only"));
             v.put("q", q);
+            v.put("match", label);
             out.put(v);
         } catch (Exception ignored) { }
     }

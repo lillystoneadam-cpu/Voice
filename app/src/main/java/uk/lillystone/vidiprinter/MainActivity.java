@@ -21,6 +21,21 @@ import android.webkit.WebResourceRequest;
 public class MainActivity extends Activity {
     private WebView w;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private String pickFor = "";
+
+    @Override protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != 42 || res != RESULT_OK || data == null || data.getData() == null) return;
+        Uri u = data.getData();
+        try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) { }
+        String name = u.getLastPathSegment();
+        try (android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) name = c.getString(0);
+        } catch (Exception ignored) { }
+        Prefs.put(this, "sound_" + pickFor, u.toString());
+        Prefs.put(this, "soundname_" + pickFor, name == null ? "Your sound" : name);
+        w.evaluateJavascript("window.onSoundPicked && window.onSoundPicked()", null);
+    }
 
     @SuppressWarnings("deprecation")
     @Override protected void onCreate(Bundle b) {
@@ -77,7 +92,25 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void restartWatcher() {
             if ("1".equals(Prefs.get(MainActivity.this, "alertsOn", "0"))) ui.post(() -> GoalService.start(MainActivity.this));
         }
-        @JavascriptInterface public void testGoal() { GoalService.test(MainActivity.this); }
+        @JavascriptInterface public void testGoal() { GoalService.test(MainActivity.this, ""); }
+        @JavascriptInterface public void testTeam(String id) { GoalService.test(MainActivity.this, id); }
+        @JavascriptInterface public void pickSound(String id) {
+            pickFor = id;
+            ui.post(() -> {
+                Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*");
+                startActivityForResult(i, 42);
+            });
+        }
+        @JavascriptInterface public void setSound(String id, String v) { Prefs.put(MainActivity.this, "sound_" + id, v); }
+        @JavascriptInterface public void preview(String id) { Sound.play(MainActivity.this, Sound.forTeam(MainActivity.this, id, true)); }
+        @JavascriptInterface public void stopSound() { Sound.stop(); }
+        @JavascriptInterface public void lockScores(boolean on) {
+            Prefs.put(MainActivity.this, "lockScores", on ? "1" : "0");
+            if (on) { Prefs.put(MainActivity.this, "alertsOn", "1"); ui.post(() -> GoalService.start(MainActivity.this)); }
+        }
+        @JavascriptInterface public void previewLock() {
+            ui.post(() -> startActivity(new Intent(MainActivity.this, LockActivity.class)));
+        }
 
         @JavascriptInterface public boolean canFullScreen() {
             if (Build.VERSION.SDK_INT < 34) return true;

@@ -87,8 +87,8 @@ nav button.live .dot{display:block}
 table{width:100%;border-collapse:collapse}
 th{font:500 10px var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.06em;padding:8px 4px;text-align:center;border-bottom:1px solid var(--rule2);position:sticky;top:0}
 td{padding:9px 4px;border-bottom:1px solid var(--rule);text-align:center;font:500 14px var(--mono)}
-td.tm{text-align:left;font:600 15px var(--cond);display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden}
-td.tm img{width:18px;height:18px;object-fit:contain}
+td.tm{text-align:left;font:600 15px var(--cond);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42vw}
+td.tm img{width:18px;height:18px;object-fit:contain;vertical-align:-4px;margin-right:8px}
 td.pos{width:30px;color:var(--dim);position:relative}
 td.pos i{position:absolute;left:0;top:6px;bottom:6px;width:3px}
 td.pts{font-weight:600;color:var(--paper)}
@@ -174,6 +174,23 @@ tr.me td.tm{color:var(--sig)}
 .tv{padding:12px 16px;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);margin-top:10px;font-size:13px;color:var(--dim)}
 .tv b{color:var(--paper);font-weight:600}
 .err{padding:16px;color:#ff8090;font:500 12px var(--mono)}
+tr.zl td{border-bottom:2px solid var(--zc)}
+.zkey{display:flex;flex-wrap:wrap;gap:8px 16px;padding:12px 16px;font-size:12px;color:var(--dim);border-bottom:1px solid var(--rule)}
+.zkey span{display:flex;align-items:center;gap:6px}.zkey i{width:14px;height:3px;display:inline-block}
+.lead.ph{grid-template-columns:28px 44px 1fr auto}
+.face{width:44px;height:44px;background:var(--panel);position:relative;overflow:hidden}
+.face img.hs{width:44px;height:44px;object-fit:cover;object-position:top}
+.face img.bd{position:absolute;right:1px;bottom:1px;width:16px;height:16px;object-fit:contain;background:var(--ink);padding:1px}
+.lead .p small img{width:13px;height:13px;object-fit:contain;vertical-align:-2px;margin-right:4px}
+.snd{display:flex;gap:6px;flex-wrap:wrap;padding:0 16px 14px;border-bottom:1px solid var(--rule)}
+.snd .chip{cursor:pointer}
+body.lock{padding-bottom:20px}
+body.lock nav{display:none}
+.lk{padding:28px 16px 8px;text-align:center}
+.lk .tm{font:800 96px/1 var(--cond);letter-spacing:.01em}
+.lk .dt{font:500 13px var(--mono);color:var(--dim);text-transform:uppercase;letter-spacing:.1em;margin-top:6px}
+.lkbar{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--ink) 30%);display:flex;justify-content:center}
+
 </style>
 </head>
 <body>
@@ -204,6 +221,8 @@ const A = window.App || {
   batteryOk:()=>true,fixBattery(){},notifSettings(){},scanStreams(){setTimeout(()=>window.onStreams&&onStreams(0),300)},
   play(id){window.open('https://www.youtube.com/watch?v='+id)},open(u){window.open(u)}
 };
+['alerts','restartWatcher','testGoal','testTeam','pickSound','setSound','preview','stopSound','lockScores','previewLock','unlock','close','fixFullScreen','fixBattery','notifSettings','scanStreams','play','open'].forEach(k=>{if(!A[k])A[k]=k==='setSound'?(id,v)=>A.set('sound_'+id,v):()=>{}});
+if(!A.canFullScreen)A.canFullScreen=()=>true;if(!A.batteryOk)A.batteryOk=()=>true;
 const getJ=(k,d)=>{try{return JSON.parse(A.get(k,JSON.stringify(d)))}catch(e){return d}};
 const setJ=(k,v)=>A.set(k,JSON.stringify(v));
 
@@ -326,7 +345,10 @@ async function fillBoard(){
   const all=by.flatMap(x=>x.ms);
   const liveN=all.filter(m=>m.state==='in').length;
   $('#nav [data-t=live]').classList.toggle('live',liveDay===0&&liveN>0);
-  if(liveDay===0)setTicker(goalsFrom(all));
+  if(liveDay===0){setTicker(goalsFrom(all));
+    const lv=all.filter(m=>m.state==='in'||(m.state==='pre'&&m.date-Date.now()<30*60000));
+    lv.sort((x,y)=>((fids.has(y.home.id)||fids.has(y.away.id))-(fids.has(x.home.id)||fids.has(x.away.id)))||(LG[x.code].order-LG[y.code].order));
+    setJ('yt_extra',lv.slice(0,14).map(m=>({q:`${m.home.short} vs ${m.away.short} live`,label:`${m.home.short} v ${m.away.short}`})));}
   let blocks=by;
   if(liveOnly)blocks=by.map(x=>({l:x.l,ms:x.ms.filter(m=>m.state==='in')})).filter(x=>x.ms.length);
   blocks.sort((a,b)=>{const fa=a.ms.some(m=>fids.has(m.home.id)||fids.has(m.away.id)),fb=b.ms.some(m=>fids.has(m.home.id)||fids.has(m.away.id));return (fb-fa)||a.l.order-b.l.order});
@@ -374,7 +396,7 @@ view.addEventListener('click',e=>{const r=e.target.closest('[data-m]');if(r)open
 
 function findStream(h,a){
   const list=getJ('yt_live',[]);const words=[h,a].map(s=>s.toLowerCase().split(' ')[0]);
-  const hit=list.find(v=>words.some(w=>w.length>2&&v.title.toLowerCase().includes(w)));
+  const lab=(h+' v '+a).toLowerCase();const hit=list.find(v=>(v.match||'').toLowerCase()===lab)||list.find(v=>words.some(w=>w.length>2&&v.title.toLowerCase().includes(w)));
   if(hit){A.play(hit.id);return}
   A.open('https://www.youtube.com/results?search_query='+encodeURIComponent(h+' vs '+a+' live')+'&sp=EgJAAQ%253D%253D');
 }
@@ -389,15 +411,38 @@ function leagueSelect(list,cur,id){
 function defaultLeague(){const f=favs()[0];return A.get('lastLeague',f?f.league:'eng.1')}
 
 /* ---------- season data (results for form, cards, clean sheets) ---------- */
+/* The feed only answers one day per request, so past days are kept on the phone once fetched. */
+function slim(m){return {id:m.id,code:m.code,date:m.date.toISOString(),state:m.state,name:m.name,detail:m.detail,clock:m.clock,home:m.home,away:m.away,tv:m.tv,venue:m.venue,note:m.note,
+  details:m.details.filter(d=>d.scoringPlay||d.yellowCard||d.redCard).map(d=>({scoringPlay:!!d.scoringPlay,yellowCard:!!d.yellowCard,redCard:!!d.redCard,ownGoal:!!d.ownGoal,penaltyKick:!!d.penaltyKick,
+    clock:{displayValue:d.clock&&d.clock.displayValue},team:{id:d.team&&d.team.id},athletesInvolved:d.athletesInvolved&&d.athletesInvolved[0]?[{id:d.athletesInvolved[0].id,displayName:d.athletesInvolved[0].displayName}]:[]}))}}
+async function dayEvents(code,d){
+  const key=ymd(d),today=ymd(new Date()),past=key<ymd(addDays(new Date(),-1));
+  const sk='d:'+code+':'+key;
+  if(past){try{const c=localStorage.getItem(sk);if(c){return JSON.parse(c).map(m=>(m.date=new Date(m.date),m))}}catch(e){}}
+  const r=await api(`${ESPN}${code}/scoreboard?dates=${key}`,key===today?40000:past?86400000:600000);
+  const ms=(r.events||[]).map(e=>norm(e,code));
+  if(past){try{localStorage.setItem(sk,JSON.stringify(ms.map(slim)))}catch(e){}}
+  return ms;
+}
+async function daysEvents(code,from,to){
+  const days=[];for(let d=new Date(from);d<=to;d=addDays(d,1))days.push(new Date(d));
+  const res=await pool(days,12,d=>dayEvents(code,d));
+  const seen=new Set(),out=[];
+  res.forEach(ms=>(ms||[]).forEach(m=>{if(!seen.has(m.id)){seen.add(m.id);out.push(m);MATCHES.set(m.code+'|'+m.id,m)}}));
+  return out;
+}
+const seasonCache=new Map();
 async function season(code){
+  const c=seasonCache.get(code);if(c&&Date.now()-c.t<120000)return c.v;
   const sb=await api(`${ESPN}${code}/scoreboard`,600000);
   const lgd=sb.leagues&&sb.leagues[0];
-  let start=lgd&&lgd.season&&lgd.season.startDate?new Date(lgd.season.startDate):addDays(new Date(),-150);
   const end=new Date();
-  if(end-start>330*864e5)start=addDays(end,-330);
-  const data=await api(`${ESPN}${code}/scoreboard?dates=${ymd(start)}-${ymd(end)}&limit=1000`,600000);
-  return (data.events||[]).map(e=>norm(e,code));
+  let start=lgd&&lgd.season&&lgd.season.startDate?new Date(lgd.season.startDate):addDays(end,-150);
+  if(isNaN(start)||end-start>160*864e5)start=addDays(end,-160);
+  const v=await daysEvents(code,start,end);
+  seasonCache.set(code,{t:Date.now(),v});return v;
 }
+const upcoming=code=>daysEvents(code,new Date(),addDays(new Date(),21));
 function formOf(ms,teamId,n=5){
   return ms.filter(m=>m.state==='post'&&(m.home.id===teamId||m.away.id===teamId)).sort((a,b)=>b.date-a.date).slice(0,n).map(m=>{
     const me=m.home.id===teamId?m.home:m.away,op=m.home.id===teamId?m.away:m.home;
@@ -406,29 +451,84 @@ function formOf(ms,teamId,n=5){
 const formHTML=f=>`<span class="form">${f.map(x=>`<b class="${x}">${x}</b>`).join('')}</span>`;
 
 /* ---------- TABLES ---------- */
+// zones: [from,to,kind]; kinds coloured below. Positions are the usual ones for each league.
+const ZC={champ:'#FFD400',ucl:'#2F7BFF',uel:'#FF8A1F',uecl:'#2BD67B',promo:'#2BD67B',po:'#3FB8FF',rpo:'#E8A93B',rel:'#E4002B'};
+const ZN={champ:'Champions',ucl:'Champions League',uel:'Europa League',uecl:'Conference League',promo:'Promotion',po:'Play-offs',rpo:'Relegation play-off',rel:'Relegation'};
+const ZONES={
+ 'eng.1':[[1,4,'ucl'],[5,5,'uel'],[6,6,'uecl'],[18,20,'rel']],
+ 'eng.2':[[1,2,'promo'],[3,6,'po'],[22,24,'rel']],
+ 'eng.3':[[1,2,'promo'],[3,6,'po'],[21,24,'rel']],
+ 'eng.4':[[1,3,'promo'],[4,7,'po'],[23,24,'rel']],
+ 'eng.5':[[1,1,'promo'],[2,7,'po'],[21,24,'rel']],
+ 'sco.1':[[1,1,'champ'],[11,11,'rpo'],[12,12,'rel']],
+ 'sco.2':[[1,1,'promo'],[2,4,'po'],[9,9,'rpo'],[10,10,'rel']],
+ 'sco.3':[[1,1,'promo'],[2,4,'po'],[9,9,'rpo'],[10,10,'rel']],
+ 'sco.4':[[1,1,'promo'],[2,4,'po'],[10,10,'rpo']],
+ 'esp.1':[[1,4,'ucl'],[5,5,'uel'],[6,6,'uecl'],[18,20,'rel']],
+ 'esp.2':[[1,2,'promo'],[3,6,'po'],[19,22,'rel']],
+ 'ita.1':[[1,4,'ucl'],[5,5,'uel'],[6,6,'uecl'],[18,20,'rel']],
+ 'ita.2':[[1,2,'promo'],[3,8,'po'],[16,17,'rpo'],[18,20,'rel']],
+ 'ger.1':[[1,4,'ucl'],[5,5,'uel'],[6,6,'uecl'],[16,16,'rpo'],[17,18,'rel']],
+ 'ger.2':[[1,2,'promo'],[3,3,'po'],[16,16,'rpo'],[17,18,'rel']],
+ 'fra.1':[[1,3,'ucl'],[4,4,'ucl'],[5,5,'uel'],[6,6,'uecl'],[16,16,'rpo'],[17,18,'rel']],
+ 'fra.2':[[1,2,'promo'],[3,5,'po'],[16,16,'rpo'],[17,18,'rel']],
+ 'ned.1':[[1,2,'ucl'],[3,3,'uel'],[16,16,'rpo'],[17,18,'rel']],
+ 'por.1':[[1,2,'ucl'],[3,3,'uel'],[16,16,'rpo'],[17,18,'rel']],
+};
+function zoneOf(code,pos,n){const z=ZONES[code];if(!z)return null;for(const [a,b,k] of z){if(pos>=a&&pos<=b&&b<=n)return k}return null}
+
+const EURO_CODES=LEAGUES.filter(l=>TABLE_LEAGUES.includes(l)&&['England','Scotland','Wales & Ireland','Spain','Italy','Germany','France','Rest of Europe'].includes(l.group)).map(l=>l.code);
+const EUR_VIEWS=[{code:'eur.top',name:'Europe — Top 30',group:'Across Europe'},{code:'eur.bot',name:'Europe — Bottom 30',group:'Across Europe'}];
+async function euroTable(top){
+  const res=await pool(EURO_CODES,10,c=>api(`${ESPN2}${c}/standings`,600000));
+  const all=[];
+  res.forEach((st,i)=>{if(!st)return;const code=EURO_CODES[i];
+    (function dig(n){if(n.standings&&n.standings.entries)n.standings.entries.forEach(e=>{const s={};(e.stats||[]).forEach(x=>s[x.name]=x.value);
+      const gp=+s.gamesPlayed||0;if(gp<5)return;
+      all.push({t:e.team,code,gp,pts:+s.points||0,gd:+s.pointDifferential||0,w:+s.wins||0,d:+s.ties||0,l:+s.losses||0,pos:+s.rank||0,ppg:(+s.points||0)/gp})});(n.children||[]).forEach(dig)})(st)});
+  all.sort((a,b)=>top?(b.ppg-a.ppg)||(b.gd/b.gp-a.gd/a.gp):(a.ppg-b.ppg)||(a.gd/a.gp-b.gd/b.gp));
+  return all.slice(0,30);
+}
 async function renderTables(){
-  const code=TABLE_LEAGUES.some(l=>l.code===defaultLeague())?defaultLeague():'eng.1';
-  view.innerHTML=leagueSelect(TABLE_LEAGUES,code,'tl')+'<div id="tb"><div class="load">Loading table</div></div>';
-  $('#tl').onchange=e=>{A.set('lastLeague',e.target.value);renderTables()};
+  const last=A.get('lastTable',defaultLeague());
+  const code=TABLE_LEAGUES.some(l=>l.code===last)||last.startsWith('eur.')?last:'eng.1';
+  view.innerHTML=leagueSelect(EUR_VIEWS.concat(TABLE_LEAGUES),code,'tl')+'<div id="tb"><div class="load">Loading table</div></div>';
+  $('#tl').onchange=e=>{A.set('lastTable',e.target.value);if(!e.target.value.startsWith('eur.'))A.set('lastLeague',e.target.value);renderTables()};
+  if(code.startsWith('eur.')){
+    const top=code==='eur.top';
+    try{const rows=await euroTable(top);if(tab!=='tables')return;const fids=favIds();
+      $('#tb').innerHTML=`<div class="note">${top?'The 30 best':'The 30 worst'} teams across ${EURO_CODES.length} European leagues right now, ranked on points per game so leagues with different numbers of games compare fairly. Teams need 5+ games.</div>
+      <table><thead><tr><th>#</th><th style="text-align:left">Team</th><th>Lge</th><th>P</th><th>GD</th><th>Pts</th><th>PPG</th></tr></thead><tbody>${rows.map((r,i)=>`<tr class="${fids.has(r.t.id)?'me':''}"><td class="pos">${i+1}</td>
+        <td class="tm">${img(r.t.logos&&r.t.logos[0]&&r.t.logos[0].href)}${esc(r.t.shortDisplayName||r.t.displayName)}</td>
+        <td style="font-size:11px;color:var(--dim)">${esc((LG[r.code]?LG[r.code].cc:'')+' '+ordinal(r.pos))}<br>${esc(LG[r.code]?LG[r.code].name:'')}</td>
+        <td>${r.gp}</td><td>${r.gd>0?'+':''}${r.gd}</td><td>${r.pts}</td><td class="pts">${r.ppg.toFixed(2)}</td></tr>`).join('')}</tbody></table>`;
+    }catch(e){$('#tb').innerHTML='<div class="err">Couldn\'t load the European tables.</div>'}
+    return;
+  }
   try{
     const [st,ms]=await Promise.all([api(`${ESPN2}${code}/standings`,300000),season(code).catch(()=>[])]);
     if(tab!=='tables')return;
     const groups=[];(function dig(n){if(n.standings&&n.standings.entries)groups.push(n);(n.children||[]).forEach(dig)})(st);
     if(!groups.length){$('#tb').innerHTML='<div class="empty"><b>No table</b>This competition has no league table in the feed.</div>';return}
-    const fids=favIds();const notes=new Map();
+    const fids=favIds();const notes=new Map();const usedZ=new Set();
     let html='';
     groups.forEach(g=>{
       const rows=g.standings.entries.map(e=>{const s={};(e.stats||[]).forEach(x=>s[x.name]=x);return {e,s}}).sort((a,b)=>((a.s.rank||{}).value||0)-((b.s.rank||{}).value||0));
       if(groups.length>1)html+=`<div class="lgh" style="position:static"><h3>${esc(g.name)}</h3></div>`;
       html+=`<table><thead><tr><th>#</th><th style="text-align:left">Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th><th>Form</th></tr></thead><tbody>`;
+      const n=rows.length;
       rows.forEach(({e,s},i)=>{const t=e.team;const v=k=>s[k]?s[k].displayValue:'';
-        const col=e.note&&e.note.color?e.note.color.replace(/^#+/,'#'):'';if(e.note&&e.note.description)notes.set(col,e.note.description);
-        html+=`<tr class="${fids.has(t.id)?'me':''}"><td class="pos">${col?`<i style="background:${esc(col)}"></i>`:''}${v('rank')||i+1}</td>
+        const pos=+(v('rank')||i+1),zk=groups.length===1?zoneOf(code,pos,n):null,nk=groups.length===1&&i<n-1?zoneOf(code,pos+1,n):null;
+        let col=zk?ZC[zk]:(e.note&&e.note.color?e.note.color.replace(/^#+/,'#'):'');
+        if(zk)usedZ.add(zk);else if(e.note&&e.note.description)notes.set(col,e.note.description);
+        const line=zk!==nk&&(zk||nk)&&i<n-1?ZC[zk&&nk?(zk.match(/rel|rpo/)?zk:nk):(zk||nk)]:'';
+        html+=`<tr class="${fids.has(t.id)?'me':''} ${line?'zl':''}" style="${line?'--zc:'+line:''}"><td class="pos">${col?`<i style="background:${esc(col)}"></i>`:''}${v('rank')||i+1}</td>
           <td class="tm">${img(t.logos&&t.logos[0]&&t.logos[0].href)}${esc(t.shortDisplayName||t.displayName)}</td>
           <td>${v('gamesPlayed')}</td><td>${v('wins')}</td><td>${v('ties')}</td><td>${v('losses')}</td><td>${v('pointDifferential')}</td><td class="pts">${v('points')}</td>
           <td>${formHTML(formOf(ms,t.id))}</td></tr>`});
       html+='</tbody></table>';
     });
+    if(usedZ.size)html=`<div class="zkey">${[...usedZ].map(k=>`<span><i style="background:${ZC[k]}"></i>${ZN[k]}</span>`).join('')}</div>`+html;
     if(notes.size)html+=`<div class="key">${[...notes].map(([c,d])=>`<span><i style="background:${esc(c)}"></i>${esc(d)}</span>`).join('')}</div>`;
     $('#tb').innerHTML=html;
   }catch(e){$('#tb').innerHTML='<div class="err">Couldn\'t load this table.</div>'}
@@ -445,7 +545,7 @@ async function renderStats(){
   const fids=favIds();
   const players={},teams={};
   const P=(d)=>{const a=d.athletesInvolved&&d.athletesInvolved[0];if(!a)return null;const k=a.id||a.displayName;
-    return players[k]||(players[k]={name:a.displayName,team:'',g:0,pen:0,y:0,r:0,tid:d.team&&d.team.id})};
+    return players[k]||(players[k]={name:a.displayName,pid:a.id||'',team:'',g:0,pen:0,y:0,r:0,tid:d.team&&d.team.id})};
   ms.forEach(m=>{
     [m.home,m.away].forEach(t=>{teams[t.id]=teams[t.id]||{name:t.short,logo:t.logo,id:t.id,gf:0,ga:0,cs:0,pl:0,y:0,r:0}});
     if(m.state!=='post')return;
@@ -457,15 +557,17 @@ async function renderStats(){
       if(d.yellowCard){p.y++;teams[tid]&&teams[tid].y++}
       if(d.redCard){p.r++;teams[tid]&&teams[tid].r++}})});
   Object.values(players).forEach(p=>p.team=teams[p.tid]?teams[p.tid].name:'');
+  const face=x=>x.pid!==undefined?`<div class="face">${x.pid?`<img class="hs" src="https://a.espncdn.com/i/headshots/soccer/players/full/${esc(x.pid)}.png" onerror="this.remove()">`:''}${img(x.logo||(teams[x.tid]&&teams[x.tid].logo)||'','bd')}</div>`:'';
+  const tl=x=>{const lg=x.logo||(teams[x.tid]&&teams[x.tid].logo);return lg?`<img src="${esc(lg)}" onerror="this.remove()">`:''};
   const list=(arr,val,sub,n=10,fmt)=>{if(!arr.length)return '<div class="note">Not enough data in the feed yet.</div>';const max=val(arr[0])||1;
-    return arr.slice(0,n).map((x,i)=>`<div class="lead"><span class="r">${i+1}</span><div class="p"><b ${fids.has(x.tid||x.id)?'style="color:var(--sig)"':''}>${fmt?fmt(x):esc(x.name)}</b><small>${esc(sub(x))}</small><div class="bar"><i style="width:${Math.round(val(x)/max*100)}%"></i></div></div><span class="v">${val(x)}</span></div>`).join('')};
+    return arr.slice(0,n).map((x,i)=>`<div class="lead ${x.pid!==undefined?'ph':''}"><span class="r">${i+1}</span>${face(x)}<div class="p"><b ${fids.has(x.tid||x.id)?'style="color:var(--sig)"':''}>${fmt?fmt(x):esc(x.name)}</b><small>${x.pid!==undefined?tl(x):''}${esc(sub(x))}</small><div class="bar"><i style="width:${Math.round(val(x)/max*100)}%"></i></div></div><span class="v">${val(x)}</span></div>`).join('')};
   const sec=(t,s)=>`<div class="sec"><h2>${t}</h2><small>${s||''}</small></div>`;
   let html='';
   // goals & assists from ESPN leaders where available, else our tally
   const cat=n=>leaders&&leaders.stats&&leaders.stats.find(s=>s.name===n);
   const gl=cat('goalsLeaders');
   if(gl&&gl.leaders&&gl.leaders.length){
-    const arr=gl.leaders.map(l=>({name:l.athlete.displayName,team:l.athlete.team&&l.athlete.team.displayName,tid:l.athlete.team&&l.athlete.team.id,v:l.value,sv:l.shortDisplayValue||l.displayValue}));
+    const arr=gl.leaders.map(l=>({name:l.athlete.displayName,pid:l.athlete.id||'',logo:l.athlete.team&&l.athlete.team.logos&&l.athlete.team.logos[0]&&l.athlete.team.logos[0].href,team:l.athlete.team&&l.athlete.team.displayName,tid:l.athlete.team&&l.athlete.team.id,v:l.value,sv:l.shortDisplayValue||l.displayValue}));
     html+=sec('Top scorers','Season')+list(arr,x=>x.v,x=>[x.team,x.sv].filter(Boolean).join(' · '));
   }else{
     const arr=Object.values(players).filter(p=>p.g).sort((a,b)=>b.g-a.g);
@@ -473,7 +575,7 @@ async function renderStats(){
   }
   const al=cat('assistsLeaders');
   if(al&&al.leaders&&al.leaders.length){
-    const arr=al.leaders.map(l=>({name:l.athlete.displayName,team:l.athlete.team&&l.athlete.team.displayName,tid:l.athlete.team&&l.athlete.team.id,v:l.value}));
+    const arr=al.leaders.map(l=>({name:l.athlete.displayName,pid:l.athlete.id||'',logo:l.athlete.team&&l.athlete.team.logos&&l.athlete.team.logos[0]&&l.athlete.team.logos[0].href,team:l.athlete.team&&l.athlete.team.displayName,tid:l.athlete.team&&l.athlete.team.id,v:l.value}));
     html+=sec('Assists','Season')+list(arr,x=>x.v,x=>x.team||'');
   }
   const yl=Object.values(players).filter(p=>p.y).sort((a,b)=>b.y-a.y||b.r-a.r);
@@ -498,13 +600,11 @@ async function renderFixtures(){
   $('#fl').onchange=e=>{A.set('lastLeague',e.target.value);renderFixtures()};
   let mode='next';
   const draw=async()=>{
-    $('#fx').innerHTML='<div class="load">Loading fixtures</div>';
+    $('#fx').innerHTML='<div class="load">Loading fixtures and results</div>';
     const now=new Date();
-    const range=mode==='next'?`${ymd(now)}-${ymd(addDays(now,21))}`:`${ymd(addDays(now,-21))}-${ymd(now)}`;
     try{
-      const d=await api(`${ESPN}${code}/scoreboard?dates=${range}&limit=500`,300000);
+      let ms=mode==='next'?await upcoming(code):await daysEvents(code,addDays(now,-28),now);
       if(tab!=='fixtures')return;
-      let ms=(d.events||[]).map(e=>norm(e,code));ms.forEach(m=>MATCHES.set(m.code+'|'+m.id,m));
       ms=mode==='next'?ms.filter(m=>m.state!=='post').sort((a,b)=>a.date-b.date):ms.filter(m=>m.state==='post').sort((a,b)=>b.date-a.date);
       if(!ms.length){$('#fx').innerHTML=`<div class="empty"><b>Nothing ${mode==='next'?'coming up':'recent'}</b>No ${mode==='next'?'fixtures in the next three weeks':'results in the last three weeks'}.</div>`;return}
       const fids=favIds();let html='',day='';
@@ -517,23 +617,63 @@ async function renderFixtures(){
 }
 
 /* ---------- STREAMS ---------- */
+const SOURCES=[
+ ['Free in the UK',[
+  ['BBC Sport · Football','https://www.bbc.co.uk/sport/football','Live games, Match of the Day and radio commentary'],
+  ['BBC iPlayer · Sport','https://www.bbc.co.uk/iplayer/categories/sport/featured','Live BBC football coverage'],
+  ['BBC Sport Scotland','https://www.bbc.co.uk/sport/football/scottish','Scottish games shown live on BBC Scotland'],
+  ['ITVX Sport','https://www.itv.com/watch/categories/sport','Free-to-air live football on ITV'],
+  ['S4C Clic','https://www.s4c.cymru/clic','Cymru Premier and Welsh football live'],
+  ['The FA Player','https://faplayer.thefa.com','Women\'s football, free'],
+  ['Channel 4 · Sport','https://www.channel4.com/categories/sport','Free-to-air live sport when Channel 4 has rights'],
+  ['RTÉ Player','https://www.rte.ie/player/','Irish football (some games UK-viewable)']]],
+ ['Free worldwide',[
+  ['FIFA+','https://www.plus.fifa.com/','Thousands of live matches from smaller leagues, free'],
+  ['DAZN (free tier)','https://www.dazn.com/','Selected free live games'],
+  ['DAZN Football on YouTube','https://www.youtube.com/@DAZNFootball/streams','Women\'s Champions League and more, free'],
+  ['OneFootball','https://onefootball.com/','Some leagues stream free in the app'],
+  ['CazéTV','https://www.youtube.com/@CazeTV/streams','Brazilian and international games on YouTube'],
+  ['Twitch · Sports','https://www.twitch.tv/search?term=football%20live','Clubs and leagues streaming on Twitch'],
+  ['Facebook Live · Football','https://www.facebook.com/watch/search/?q=football%20live','Clubs and non-league sides on Facebook'],
+  ['YouTube · Live football','https://www.youtube.com/results?search_query=football+live&sp=EgJAAQ%253D%253D','Everything live on YouTube now'],
+  ['YouTube · Non-league live','https://www.youtube.com/results?search_query=non+league+football+live&sp=EgJAAQ%253D%253D','Clubs streaming their own home games']]],
+ ['Free at home — needs a VPN to that country',[
+  ['RTVE Play (Spain)','https://www.rtve.es/play/deportes/','Spanish national team, Copa del Rey'],
+  ['RaiPlay (Italy)','https://www.raiplay.it/dirette','Coppa Italia, Italy games'],
+  ['ARD Mediathek (Germany)','https://www.ardmediathek.de/sport','DFB-Pokal, Germany games'],
+  ['ZDF (Germany)','https://www.zdf.de/sport','DFB-Pokal, Champions League final'],
+  ['france.tv sport (France)','https://www.france.tv/sport/','France games, Coupe de France'],
+  ['NOS (Netherlands)','https://nos.nl/sport/live','Dutch football'],
+  ['RTP Play (Portugal)','https://www.rtp.pt/play/','Portuguese football'],
+  ['SVT Play (Sweden)','https://www.svtplay.se/sport','Swedish football'],
+  ['NRK TV (Norway)','https://tv.nrk.no/','Norwegian football'],
+  ['DR TV (Denmark)','https://www.dr.dk/drtv/','Danish football'],
+  ['Yle Areena (Finland)','https://areena.yle.fi/','Finnish football'],
+  ['VRT MAX (Belgium)','https://www.vrt.be/vrtmax/','Belgian football'],
+  ['ORF ON (Austria)','https://on.orf.at/','Austrian football'],
+  ['SRF Play (Switzerland)','https://www.srf.ch/play/tv','Swiss football'],
+  ['Globoplay (Brazil)','https://globoplay.globo.com/','Brazilian football, free tier'],
+  ['Tubi · Fox Sports (USA)','https://tubitv.com/live','Live sport channels, free'],
+  ['Pluto TV (sport channels)','https://pluto.tv/live-tv','Free sport channels']]],
+];
 function renderStreams(){
   const list=getJ('yt_live',[]);const t=+A.get('yt_time','0');
   const mins=t?Math.round((Date.now()-t)/60000):null;
-  const main=list.filter(v=>!v.watchalong),along=list.filter(v=>v.watchalong);
-  const item=v=>`<button class="st" onclick="A.play('${esc(v.id)}')"><div class="th" style="background-image:url('https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg')"></div><div><b>${esc(v.title)}</b><small>${esc(v.channel)}${v.viewers?' · '+esc(v.viewers):''}</small></div></button>`;
-  view.innerHTML=`<div class="sec"><h2>Live on YouTube now</h2><small>${mins==null?'Not scanned yet':mins<1?'Scanned just now':'Scanned '+mins+' min ago'}</small></div>
-   <div class="btns"><button class="btn y" id="scan">↻ Scan now</button><button class="btn" onclick="A.open('https://www.youtube.com/results?search_query=football+live&sp=EgJAAQ%253D%253D')">Open YouTube live search</button></div>
-   <div class="note">The app keeps searching YouTube for football being streamed live, every 12 minutes in the background while alerts are on. Only streams YouTube itself is hosting are listed — clubs, leagues and channels showing their own games.</div>
-   ${main.length?main.map(item).join(''):'<div class="empty"><b>Nothing found</b>Tap Scan now, or try again closer to kick-off.</div>'}
-   ${along.length?`<div class="sec"><h2>Watchalongs &amp; audio</h2><small>${along.length}</small></div>`+along.map(item).join(''):''}
-   <div class="sec"><h2>Official places to watch</h2></div>
-   <button class="link" onclick="A.open('https://www.bbc.co.uk/sport/football')"><div><b>BBC Sport · Football</b><small>Free live games and radio commentary when the BBC has rights</small></div></button>
-   <button class="link" onclick="A.open('https://www.itv.com/watch/categories/sport')"><div><b>ITVX Sport</b><small>Free-to-air live football on ITV</small></div></button>
-   <button class="link" onclick="A.open('https://www.youtube.com/results?search_query=non+league+football+live&sp=EgJAAQ%253D%253D')"><div><b>Non-league on YouTube</b><small>Clubs that stream their own home games</small></div></button>
-   <div class="note">Tap a match on the Live tab to see which broadcaster has it in the UK, plus a one-tap search for a live stream of that game.</div>`;
-  $('#scan').onclick=()=>{$('#scan').textContent='Scanning…';A.scanStreams()};
+  const matched=list.filter(v=>v.match),main=list.filter(v=>!v.match&&!v.watchalong),along=list.filter(v=>!v.match&&v.watchalong);
+  const item=v=>`<button class="st" onclick="A.play('${esc(v.id)}')"><div class="th" style="background-image:url('https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg')"></div><div><b>${esc(v.title)}</b><small>${v.match?`<span style="color:var(--sig)">${esc(v.match)}</span> · `:''}${esc(v.channel)}${v.viewers?' · '+esc(v.viewers):''}</small></div></button>`;
+  let html=`<div class="sec"><h2>Live on YouTube now</h2><small>${mins==null?'Not scanned yet':mins<1?'Scanned just now':'Scanned '+mins+' min ago'}</small></div>
+   <div class="btns"><button class="btn y" id="scan">↻ Scan now</button></div>
+   <div class="note">Searches YouTube by itself every 12 minutes, in about 60 languages and leagues, plus a search for every match that's live right now. Scan now just checks straight away. A full scan takes a minute or two.</div>`;
+  if(matched.length)html+=`<div class="sec"><h2>Today's matches</h2><small>${matched.length}</small></div>`+matched.map(item).join('');
+  html+=main.length?`<div class="sec"><h2>Everything else live</h2><small>${main.length}</small></div>`+main.map(item).join(''):(matched.length?'':'<div class="empty"><b>Nothing found yet</b>Tap Scan now, or try again closer to kick-off.</div>');
+  if(along.length)html+=`<div class="sec"><h2>Watchalongs &amp; audio</h2><small>${along.length}</small></div>`+along.map(item).join('');
+  SOURCES.forEach(([g,ls])=>{html+=`<div class="sec"><h2>${esc(g)}</h2><small>${ls.length}</small></div>`+ls.map(([n,u,d])=>`<button class="link" data-u="${esc(u)}"><div><b>${esc(n)}</b><small>${esc(d)}</small></div></button>`).join('')});
+  html+=`<div class="note">Tap a match on the Live tab to see who's showing it in the UK, plus a one-tap search for a stream of that game.</div>`;
+  view.innerHTML=html;
+  view.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>A.open(b.dataset.u));
+  $('#scan').onclick=()=>{$('#scan').textContent='Scanning… (1–2 min)';A.scanStreams()};
 }
+window.onSoundPicked=()=>{if(tab==='team')renderTeam()};
 window.onStreams=()=>{if(tab==='streams')renderStreams()};
 
 /* ---------- MY TEAM ---------- */
@@ -563,6 +703,12 @@ async function renderTeam(){
    ${alertsOn&&!fs?`<div class="warn">Android is blocking full-screen alerts for this app, so goals will only show as a normal notification.<br><button class="btn red" onclick="A.fixFullScreen()">Allow full-screen alerts</button></div>`:''}
    ${alertsOn&&!bat?`<div class="warn">Samsung may put the app to sleep and you'll miss goals. Let it run unrestricted.<br><button class="btn red" onclick="A.fixBattery()">Turn off battery limits</button></div>`:''}
    <div class="btns"><button class="btn" onclick="A.testGoal()">⚽ Test a goal alert</button><button class="btn" onclick="A.notifSettings()">Notification settings</button></div>
+   ${f.length?`<div class="sec"><h2>Goal sounds</h2><small>Per team</small></div>`+f.map(x=>{const v=A.get('sound_'+x.id,'chant');const nm=A.get('soundname_'+x.id,'');
+     return `<div class="set" style="border:0;padding-bottom:6px"><div><b>${esc(x.name)}</b><small>${v==='chant'?'Crowd chant — "Blue Army"':v?'Your sound: '+esc(nm):'Standard alert sound'}</small></div></div>
+     <div class="snd"><button class="chip ${v==='chant'?'on':''}" data-sc="${x.id}">Crowd chant</button><button class="chip ${v&&v!=='chant'?'on':''}" data-sp="${x.id}">Pick my own sound…</button><button class="chip ${!v?'on':''}" data-sn="${x.id}">Standard</button><button class="chip" data-pv="${x.id}">▶ Play</button><button class="chip" data-tt="${x.id}">⚽ Test alert</button></div>`}).join(''):''}
+   <div class="sec"><h2>Lock screen</h2></div>
+   <div class="set"><div><b>Live scores on the lock screen</b><small>Every time you wake the phone you'll see today's scores and the vidiprinter, before you unlock</small></div><button class="sw ${A.get('lockScores','0')==='1'?'on':''}" id="swL"></button></div>
+   <div class="btns"><button class="btn" onclick="A.previewLock&&A.previewLock()">Preview lock screen</button></div>
    <div class="sec"><h2>Every goal in…</h2><small>${aL.length} on</small></div>
    <div class="note">Alerts for every goal in these competitions, not just your team's.</div>
    ${LEAGUES.filter(l=>TABLE_LEAGUES.includes(l)||/champions|europa|conf|eng\.fa|league_cup|world$/.test(l.code)).slice(0,40).map(l=>`<div class="set"><div><b>${esc(l.name)}</b><small>${esc(l.group)}</small></div><button class="sw ${aL.includes(l.code)?'on':''}" data-al="${l.code}"></button></div>`).join('')}`;
@@ -572,18 +718,24 @@ async function renderTeam(){
   $('#swA').onclick=()=>{const on=A.get('alertsOn','0')!=='1';A.alerts(on);setTimeout(renderTeam,300)};
   $('#swF').onclick=()=>{A.set('ftAlerts',ft?'0':'1');renderTeam()};
   $('#swY').onclick=()=>{A.set('yt_bg',ytbg?'0':'1');renderTeam()};
+  $('#swL').onclick=()=>{const on=A.get('lockScores','0')!=='1';A.lockScores?A.lockScores(on):A.set('lockScores',on?'1':'0');if(on&&!A.canFullScreen())A.fixFullScreen();setTimeout(renderTeam,300)};
+  view.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{A.setSound(b.dataset.sc,'chant');A.preview(b.dataset.sc);renderTeam()});
+  view.querySelectorAll('[data-sn]').forEach(b=>b.onclick=()=>{A.stopSound();A.setSound(b.dataset.sn,'');renderTeam()});
+  view.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>A.pickSound(b.dataset.sp));
+  view.querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>A.preview(b.dataset.pv));
+  view.querySelectorAll('[data-tt]').forEach(b=>b.onclick=()=>A.testTeam(b.dataset.tt));
   view.querySelectorAll('[data-al]').forEach(b=>b.onclick=()=>{let a=getJ('alertLeagues',[]);const c=b.dataset.al;a=a.includes(c)?a.filter(x=>x!==c):a.concat(c);setJ('alertLeagues',a);A.restartWatcher();b.classList.toggle('on')});
   if(cur)teamDetail(cur);
 }
 async function teamDetail(t){
   try{
     const [ms,st,sched]=await Promise.all([season(t.league).catch(()=>[]),api(`${ESPN2}${t.league}/standings`,300000).catch(()=>null),
-      api(`${ESPN}${t.league}/teams/${t.id}/schedule?fixture=true`,300000).catch(()=>null)]);
+      upcoming(t.league).catch(()=>[])]);
     if(tab!=='team')return;
-    const mine=ms.filter(m=>m.home.id===t.id||m.away.id===t.id).sort((a,b)=>a.date-b.date);
+    const ids=new Set(ms.map(m=>m.id));const all=ms.concat(sched.filter(m=>!ids.has(m.id)));
+    const mine=all.filter(m=>m.home.id===t.id||m.away.id===t.id).sort((a,b)=>a.date-b.date);
     mine.forEach(m=>MATCHES.set(m.code+'|'+m.id,m));
     let next=mine.find(m=>m.state!=='post');
-    if(!next&&sched&&sched.events){const up=sched.events.map(e=>{try{return norm(e,t.league)}catch(x){return null}}).filter(m=>m&&m.state!=='post').sort((a,b)=>a.date-b.date);next=up[0];if(next)MATCHES.set(next.code+'|'+next.id,next)}
     if(st){let pos='';(function dig(n){if(n.standings&&n.standings.entries)n.standings.entries.forEach(e=>{if(e.team.id===t.id){const s={};e.stats.forEach(x=>s[x.name]=x.displayValue);pos=`${s.rank?ordinal(+s.rank):''} · ${s.points} pts · P${s.gamesPlayed}`}});(n.children||[]).forEach(dig)})(st);const p=$('#pos');if(p)p.textContent=pos}
     let html='';
     if(next){const op=next.home.id===t.id?next.away:next.home;
@@ -628,7 +780,15 @@ $('#nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.t)};
 window.goBack=()=>{if(!$('#sheetWrap').classList.contains('hidden')){closeSheet();return true}if(tab!=='live'){go('live');return true}return false};
 window.onResumeApp=()=>{if(tab==='live')fillBoard();if(tab==='streams')renderStreams();if(tab==='team')renderTeam()};
 const tickClock=()=>{const d=new Date();$('#clock').textContent=dayName(d)+' '+hm(d)};tickClock();setInterval(tickClock,15000);
-go(favs().length||A.get('seenIntro','0')==='1'?'live':'team');A.set('seenIntro','1');
+const LOCK=/lock=1/.test(location.search);
+if(LOCK){document.body.classList.add('lock');$('header .mast').classList.add('hidden');
+  const head=document.createElement('div');head.className='lk';head.innerHTML='<div class="tm" id="lkt"></div><div class="dt" id="lkd"></div>';
+  document.querySelector('header').prepend(head);
+  const lt=()=>{const d=new Date();$('#lkt').textContent=hm(d);$('#lkd').textContent=dayLong(d)};lt();setInterval(lt,10000);
+  const bar=document.createElement('div');bar.className='lkbar';bar.innerHTML='<button class="btn y" style="width:100%" onclick="A.unlock()">Unlock ↑</button>';document.body.appendChild(bar);
+  document.documentElement.style.setProperty('--hd','0px');
+  liveDay=0;tab='live';view.innerHTML='<div id="board"><div class="load">Today\'s scores</div></div>';fillBoard();
+}else{go(favs().length||A.get('seenIntro','0')==='1'?'live':'team');A.set('seenIntro','1');}
 </script>
 </body>
 </html>

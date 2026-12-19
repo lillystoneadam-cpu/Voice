@@ -31,6 +31,12 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTop"
             android:taskAffinity="uk.lillystone.vidiprinter.goal" />
+        <activity android:name=".LockActivity" android:exported="false"
+            android:theme="@style/GoalTheme"
+            android:showWhenLocked="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="uk.lillystone.vidiprinter.lock" />
         <activity android:name=".PlayerActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize" />
         <service android:name=".GoalService" android:exported="false"
