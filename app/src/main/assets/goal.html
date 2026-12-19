@@ -24,6 +24,7 @@ h1.og,h1.pen{font-size:15vw}
 .line{margin-top:22px;font:500 4.6vw "IBM Plex Mono",monospace;background:#000;color:var(--sig);padding:8px 14px;text-transform:uppercase;animation:up .5s ease-out 1.6s both}
 .lg{margin-top:10px;font:500 3.4vw "IBM Plex Mono",monospace;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;animation:up .5s ease-out 1.7s both}
 @keyframes up{from{transform:translateY(20px);opacity:0}}
+.goals{margin-top:14px;font:500 3.6vw/1.6 "IBM Plex Mono",monospace;color:var(--paper);opacity:.85;text-align:left;white-space:pre-line;animation:up .5s ease-out 1.8s both}
 .acts{position:fixed;left:0;right:0;bottom:32px;display:flex;gap:10px;justify-content:center}
 .acts button{font:700 16px "Barlow Condensed",sans-serif;letter-spacing:.1em;text-transform:uppercase;height:46px;padding:0 22px;border:1px solid #2E3946;background:#141B24;color:var(--paper)}
 .acts button.y{background:var(--sig);color:var(--ink);border-color:var(--sig)}
@@ -44,6 +45,7 @@ h1.og,h1.pen{font-size:15vw}
   <div class="team" id="t"></div>
   <div class="line" id="l"></div>
   <div class="lg" id="g"></div>
+  <div class="goals" id="gl"></div>
 </div>
 <div class="acts"><button onclick="window.Goal?Goal.close():history.back()">Dismiss</button><button class="y" onclick="window.Goal&&Goal.open()">Open app</button></div>
 <script>
@@ -58,6 +60,7 @@ if(g('logo')){const i=new Image();i.src=g('logo');i.onerror=()=>i.remove();t.app
 t.appendChild(document.createTextNode(g('team')));
 document.getElementById('l').textContent=g('line');
 document.getElementById('g').textContent=g('league');
+document.getElementById('gl').textContent=g('goals');
 if(navigator.vibrate)navigator.vibrate([0,300,120,300,120,600]);
 </script>
 </body></html>

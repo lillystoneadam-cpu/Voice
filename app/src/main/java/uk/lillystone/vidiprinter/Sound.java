@@ -24,9 +24,16 @@ final class Sound {
     }
 
     /** Goal alerts: plays through media volume, but stays quiet if the phone is on silent or vibrate. */
-    static boolean play(Context c, String s) {
+    static boolean play(Context c, String s) { return play(c, s, "", ""); }
+
+    static boolean play(Context c, String s, String scorer, String team) {
         AudioManager am = c.getSystemService(AudioManager.class);
         if (am != null && am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) return false;
+        if ("gol".equals(s) || "golchant".equals(s)) {
+            stop();
+            Commentator.shout(c, scorer, team, "golchant".equals(s) ? () -> start(c, "chant", false) : null);
+            return true;
+        }
         return start(c, s, false);
     }
 
@@ -34,7 +41,12 @@ final class Sound {
     static void preview(Context c, String s) {
         if (s == null || s.isEmpty()) { toast(c, "This team uses the standard alert sound"); return; }
         AudioManager am = c.getSystemService(AudioManager.class);
-        if (am != null && am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) toast(c, "Media volume is off — turn it up to hear the chant");
+        if (am != null && am.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) toast(c, "Media volume is off — turn it up to hear it");
+        if ("gol".equals(s) || "golchant".equals(s)) {
+            stop();
+            Commentator.shout(c, "Jamie Vardy", "Leicester", "golchant".equals(s) ? () -> start(c, "chant", true) : null);
+            return;
+        }
         start(c, s, true);
     }
 
@@ -63,6 +75,7 @@ final class Sound {
     }
 
     static synchronized void stop() {
+        Commentator.stop();
         if (player != null) {
             try { player.stop(); player.release(); } catch (Exception ignored) { }
             player = null;

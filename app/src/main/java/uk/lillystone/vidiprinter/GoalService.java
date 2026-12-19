@@ -196,6 +196,21 @@ public class GoalService extends Service {
                 String line = hName + " " + home.optString("score") + " – " + away.optString("score") + " " + aName;
 
                 JSONArray det = comp.optJSONArray("details");
+                StringBuilder goals = new StringBuilder();
+                String hAb = home.getJSONObject("team").optString("abbreviation"), aAb = away.getJSONObject("team").optString("abbreviation");
+                if (det != null) for (int d = 0; d < det.length(); d++) {
+                    JSONObject g = det.getJSONObject(d);
+                    if (!g.optBoolean("scoringPlay")) continue;
+                    JSONArray ath = g.optJSONArray("athletesInvolved");
+                    String who = ath != null && ath.length() > 0 ? ath.getJSONObject(0).optString("displayName") : "Goal";
+                    String tid = g.optJSONObject("team") != null ? g.getJSONObject("team").optString("id") : "";
+                    String clk = g.optJSONObject("clock") != null ? g.getJSONObject("clock").optString("displayValue") : "";
+                    if (goals.length() > 0) goals.append("\n");
+                    goals.append("⚽ ").append(clk).append("  ").append(who)
+                         .append(g.optBoolean("ownGoal") ? " (og)" : g.optBoolean("penaltyKick") ? " (pen)" : "")
+                         .append("  ").append(tid.equals(hId) ? hAb : aAb);
+                }
+                String matchClock = st.optString("displayClock");
                 if (det != null) {
                     for (int d = 0; d < det.length(); d++) {
                         JSONObject g = det.getJSONObject(d);
@@ -213,7 +228,7 @@ public class GoalService extends Service {
                         String teamName = teamId.equals(hId) ? home.getJSONObject("team").optString("displayName") : away.getJSONObject("team").optString("displayName");
                         String logo = teamId.equals(hId) ? home.getJSONObject("team").optString("logo") : away.getJSONObject("team").optString("logo");
                         String kind = g.optBoolean("ownGoal") ? "Own goal" : g.optBoolean("penaltyKick") ? "Penalty" : "Goal";
-                        goalAlert(kind, scorer.isEmpty() ? "Goal" : scorer, teamName, clock, line, leagueName, logo, favIds.contains(teamId), teamId);
+                        goalAlert(kind, scorer.isEmpty() ? "Goal" : scorer, teamName, clock, line, leagueName, logo, favIds.contains(teamId), teamId, goals.toString(), matchClock);
                     }
                 }
                 if (ftAlerts && isFav && "post".equals(state) && !firstLook) {
@@ -221,7 +236,7 @@ public class GoalService extends Service {
                     if (!seen.contains(k)) {
                         seen.add(k);
                         newlySeen.add(k);
-                        simpleAlert("Full time", line + "  ·  " + leagueName);
+                        simpleAlert("Full time · " + line, leagueName + (goals.length() > 0 ? "\n" + goals : ""));
                     }
                 } else if ("post".equals(state)) {
                     String k = evId + "|FT";
@@ -238,21 +253,36 @@ public class GoalService extends Service {
         return live;
     }
 
-    private void goalAlert(String kind, String scorer, String team, String minute, String line, String league, String logo, boolean forFav, String teamId) {
+    private static android.graphics.Bitmap badge(String url) {
+        if (url == null || url.isEmpty()) return null;
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(4000); c.setReadTimeout(4000);
+            try (java.io.InputStream in = c.getInputStream()) { return android.graphics.BitmapFactory.decodeStream(in); }
+        } catch (Exception e) { return null; }
+    }
+
+    private void goalAlert(String kind, String scorer, String team, String minute, String line, String league, String logo, boolean forFav, String teamId, String goals, String matchClock) {
         String snd = g_ownGoalSafe(kind) ? Sound.forTeam(this, teamId, forFav) : "";
-        boolean custom = Sound.play(this, snd);
+        boolean custom = Sound.play(this, snd, scorer, team);
+        android.graphics.Bitmap big = badge(logo);
         Intent gi = new Intent(this, GoalActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 .putExtra("kind", kind).putExtra("scorer", scorer).putExtra("team", team)
                 .putExtra("minute", minute).putExtra("line", line).putExtra("league", league)
-                .putExtra("logo", logo).putExtra("fav", forFav);
+                .putExtra("logo", logo).putExtra("fav", forFav).putExtra("goals", goals);
         int id = alertId++;
         PendingIntent full = PendingIntent.getActivity(this, id, gi, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(this, custom ? CH_QUIET : CH_GOAL)
                 .setSmallIcon(R.drawable.ic_notif)
-                .setContentTitle("⚽ " + kind.toUpperCase() + " – " + team)
-                .setContentText(scorer + " " + minute + "   " + line)
-                .setStyle(new Notification.BigTextStyle().bigText(scorer + " " + minute + "\n" + line + "\n" + league))
+                .setContentTitle("⚽ " + kind.toUpperCase() + "!  " + line)
+                .setContentText(scorer + " " + minute + " · " + team)
+                .setSubText(league + (matchClock.isEmpty() ? "" : " · " + matchClock))
+                .setLargeIcon(big)
+                .setColor(0xFFFFD400)
+                .setStyle(new Notification.BigTextStyle()
+                        .setBigContentTitle("⚽ " + kind.toUpperCase() + "!  " + line)
+                        .bigText(scorer + " " + minute + " for " + team + "\n\n" + goals))
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setFullScreenIntent(full, true)
@@ -269,6 +299,7 @@ public class GoalService extends Service {
                 .setSmallIcon(R.drawable.ic_notif)
                 .setContentTitle(title)
                 .setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setAutoCancel(true)
                 .build();
         getSystemService(NotificationManager.class).notify(alertId++, n);
@@ -285,12 +316,17 @@ public class GoalService extends Service {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("kind", "Goal").putExtra("scorer", "Test Scorer").putExtra("team", "Your Team")
                 .putExtra("minute", "90'+3'").putExtra("line", "Your Team 2 – 1 Rivals").putExtra("league", "Test alert")
+                .putExtra("goals", "⚽ 12'  Rival Striker  RIV\n⚽ 55'  Test Winger  YOU\n⚽ 90'+3'  Test Scorer  YOU")
                 .putExtra("fav", true);
         PendingIntent full = PendingIntent.getActivity(c, 99, gi, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification n = new Notification.Builder(c, custom ? CH_QUIET : CH_GOAL)
                 .setSmallIcon(R.drawable.ic_notif)
-                .setContentTitle("⚽ GOAL – Your Team")
-                .setContentText("Test Scorer 90'+3'   Your Team 2 – 1 Rivals")
+                .setContentTitle("⚽ GOAL!  Your Team 2 – 1 Rivals")
+                .setContentText("Test Scorer 90'+3' · Your Team")
+                .setSubText("Test alert · 90'+3'")
+                .setColor(0xFFFFD400)
+                .setStyle(new Notification.BigTextStyle().setBigContentTitle("⚽ GOAL!  Your Team 2 – 1 Rivals")
+                        .bigText("Test Scorer 90'+3' for Your Team\n\n⚽ 12'  Rival Striker  RIV\n⚽ 55'  Test Winger  YOU\n⚽ 90'+3'  Test Scorer  YOU"))
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setFullScreenIntent(full, true)

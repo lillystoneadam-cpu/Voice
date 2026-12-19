@@ -45,7 +45,7 @@ public class GoalActivity extends Activity {
         }, "Goal");
         String q = "?kind=" + enc(i, "kind") + "&scorer=" + enc(i, "scorer") + "&team=" + enc(i, "team")
                 + "&minute=" + enc(i, "minute") + "&line=" + enc(i, "line") + "&league=" + enc(i, "league")
-                + "&logo=" + enc(i, "logo") + "&fav=" + (i.getBooleanExtra("fav", false) ? "1" : "0");
+                + "&logo=" + enc(i, "logo") + "&goals=" + enc(i, "goals") + "&fav=" + (i.getBooleanExtra("fav", false) ? "1" : "0");
         w.loadUrl("file:///android_asset/goal.html" + q);
         setContentView(w);
         h.removeCallbacksAndMessages(null);

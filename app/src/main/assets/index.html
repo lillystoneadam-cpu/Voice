@@ -752,9 +752,10 @@ async function renderTeam(){
    ${alertsOn&&!fs?`<div class="warn">Android is blocking full-screen alerts for this app, so goals will only show as a normal notification.<br><button class="btn red" onclick="A.fixFullScreen()">Allow full-screen alerts</button></div>`:''}
    ${alertsOn&&!bat?`<div class="warn">Samsung may put the app to sleep and you'll miss goals. Let it run unrestricted.<br><button class="btn red" onclick="A.fixBattery()">Turn off battery limits</button></div>`:''}
    <div class="btns"><button class="btn" onclick="A.testGoal()">⚽ Test a goal alert</button><button class="btn" onclick="A.notifSettings()">Notification settings</button></div>
-   ${f.length?`<div class="sec"><h2>Goal sounds</h2><small>Per team</small></div>`+f.map(x=>{const v=A.get('sound_'+x.id,'chant');const nm=A.get('soundname_'+x.id,'');
-     return `<div class="set" style="border:0;padding-bottom:6px"><div><b>${esc(x.name)}</b><small>${v==='chant'?'Crowd chant — "Blue Army"':v?'Your sound: '+esc(nm):'Standard alert sound'}</small></div></div>
-     <div class="snd"><button class="chip ${v==='chant'?'on':''}" data-sc="${x.id}">Crowd chant</button><button class="chip ${v&&v!=='chant'?'on':''}" data-sp="${x.id}">Pick my own sound…</button><button class="chip ${!v?'on':''}" data-sn="${x.id}">Standard</button><button class="chip" data-pv="${x.id}">▶ Play</button><button class="chip" data-tt="${x.id}">⚽ Test alert</button></div>`}).join(''):''}
+   ${f.length?`<div class="sec"><h2>Goal sounds</h2><small>Per team</small></div>`+f.map(x=>{const v=A.get('sound_'+x.id,/leicester/i.test(x.name)?'golchant':'chant');const nm=A.get('soundname_'+x.id,'');
+     const lbl={chant:'Crowd chant — "Blue Army"',gol:'Commentator — "GOOOL! Gol gol gol gol!"',golchant:'Commentator, then the crowd chant'}[v]||(v?'Your sound: '+esc(nm):'Standard alert sound');
+     return `<div class="set" style="border:0;padding-bottom:6px"><div><b>${esc(x.name)}</b><small>${lbl}</small></div></div>
+     <div class="snd"><button class="chip ${v==='golchant'?'on':''}" data-sg="${x.id}" data-v="golchant">Gol! + chant</button><button class="chip ${v==='gol'?'on':''}" data-sg="${x.id}" data-v="gol">Gol! commentator</button><button class="chip ${v==='chant'?'on':''}" data-sc="${x.id}">Crowd chant</button><button class="chip ${v&&!['chant','gol','golchant'].includes(v)?'on':''}" data-sp="${x.id}">Pick my own sound…</button><button class="chip ${!v?'on':''}" data-sn="${x.id}">Standard</button><button class="chip" data-pv="${x.id}">▶ Play</button><button class="chip" data-tt="${x.id}">⚽ Test alert</button></div>`}).join(''):''}
    <div class="sec"><h2>Lock screen</h2></div>
    <div class="set"><div><b>Live scores on the lock screen</b><small>Every time you wake the phone you'll see today's scores and the vidiprinter, before you unlock</small></div><button class="sw ${A.get('lockScores','0')==='1'?'on':''}" id="swL"></button></div>
    <div class="btns"><button class="btn" onclick="A.previewLock&&A.previewLock()">Preview lock screen</button></div>
@@ -769,6 +770,8 @@ async function renderTeam(){
   $('#swY').onclick=()=>{A.set('yt_bg',ytbg?'0':'1');renderTeam()};
   $('#swL').onclick=()=>{const on=A.get('lockScores','0')!=='1';A.lockScores?A.lockScores(on):A.set('lockScores',on?'1':'0');if(on&&!A.canFullScreen())A.fixFullScreen();setTimeout(renderTeam,300)};
   view.querySelectorAll('[data-sc]').forEach(b=>b.onclick=()=>{A.setSound(b.dataset.sc,'chant');A.preview(b.dataset.sc);renderTeam()});
+  view.querySelectorAll('[data-sg]').forEach(b=>b.onclick=()=>{A.setSound(b.dataset.sg,b.dataset.v);A.preview(b.dataset.sg);renderTeam()});
+  f.forEach(x=>{if(/leicester/i.test(x.name)&&A.get('sound_'+x.id,'__')==='__')A.setSound(x.id,'golchant')});
   view.querySelectorAll('[data-sn]').forEach(b=>b.onclick=()=>{A.stopSound();A.setSound(b.dataset.sn,'');renderTeam()});
   view.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>A.pickSound(b.dataset.sp));
   view.querySelectorAll('[data-pv]').forEach(b=>b.onclick=()=>A.preview(b.dataset.pv));
