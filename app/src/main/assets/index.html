@@ -518,10 +518,12 @@ async function euroTable(top){
   all.sort((a,b)=>top?(b.ppg-a.ppg)||(b.gd/b.gp-a.gd/a.gp):(a.ppg-b.ppg)||(a.gd/a.gp-b.gd/b.gp));
   return all.slice(0,30);
 }
-async function renderTables(){
+let tableTimer=null;
+function refreshTable(){const y=window.scrollY;renderTables(true).then(()=>window.scrollTo(0,y))}
+async function renderTables(keep){
   const last=A.get('lastTable',defaultLeague());
   const code=TABLE_LEAGUES.some(l=>l.code===last)||last.startsWith('eur.')?last:'eng.1';
-  view.innerHTML=leagueSelect(EUR_VIEWS.concat(TABLE_LEAGUES),code,'tl')+'<div id="tb"><div class="load">Loading table</div></div>';
+  if(!keep||!$('#tb'))view.innerHTML=leagueSelect(EUR_VIEWS.concat(TABLE_LEAGUES),code,'tl')+'<div id="tb"><div class="load">Loading table</div></div>';
   $('#tl').onchange=e=>{A.set('lastTable',e.target.value);if(!e.target.value.startsWith('eur.'))A.set('lastLeague',e.target.value);renderTables()};
   if(code.startsWith('eur.')){
     const top=code==='eur.top';
@@ -535,28 +537,46 @@ async function renderTables(){
     return;
   }
   try{
-    const [st,ms]=await Promise.all([api(`${ESPN2}${code}/standings`,300000),season(code).catch(()=>[])]);
+    const [st,ms,today]=await Promise.all([api(`${ESPN2}${code}/standings`,120000),season(code).catch(()=>[]),dayEvents(code,new Date()).catch(()=>[])]);
     if(tab!=='tables')return;
     const groups=[];(function dig(n){if(n.standings&&n.standings.entries)groups.push(n);(n.children||[]).forEach(dig)})(st);
     if(!groups.length){$('#tb').innerHTML='<div class="empty"><b>No table</b>This competition has no league table in the feed.</div>';return}
     const fids=favIds();const notes=new Map();const usedZ=new Set();
-    let html='';
+    const inPlay=today.filter(m=>m.state==='in');
+    let html='',anyLive=false;
     groups.forEach(g=>{
-      const rows=g.standings.entries.map(e=>{const s={};(e.stats||[]).forEach(x=>s[x.name]=x);return {e,s}}).sort((a,b)=>((a.s.rank||{}).value||0)-((b.s.rank||{}).value||0));
+      let rows=g.standings.entries.map(e=>{const s={};(e.stats||[]).forEach(x=>s[x.name]=x);const n=k=>+(s[k]&&s[k].value)||0;
+        return {e,t:e.team,rank0:n('rank'),gp:n('gamesPlayed'),w:n('wins'),d:n('ties'),l:n('losses'),gf:n('pointsFor'),ga:n('pointsAgainst'),gd:n('pointDifferential'),pts:n('points'),live:null}})
+        .sort((a,b)=>a.rank0-b.rank0);
+      rows.forEach((r,i)=>{if(!r.rank0)r.rank0=i+1});
+      // play the live games into the table as if they finished now
+      const byId=new Map(rows.map(r=>[r.t.id,r]));
+      inPlay.forEach(m=>{const H=byId.get(m.home.id),Aw=byId.get(m.away.id);if(!H||!Aw)return;
+        const hs=+m.home.score||0,as=+m.away.score||0;anyLive=true;
+        [[H,hs,as,m.away],[Aw,as,hs,m.home]].forEach(([r,f,a,op])=>{r.gp++;r.gf+=f;r.ga+=a;r.gd+=f-a;
+          if(f>a){r.w++;r.pts+=3}else if(f===a){r.d++;r.pts+=1}else r.l++;
+          r.live={f,a,op:op.abbr||op.short,min:timeCell(m),res:f>a?'W':f===a?'D':'L'}})});
+      if(anyLive)rows.sort((a,b)=>b.pts-a.pts||b.gd-a.gd||b.gf-a.gf||a.rank0-b.rank0);
       if(groups.length>1)html+=`<div class="lgh" style="position:static"><h3>${esc(g.name)}</h3></div>`;
       html+=`<table class="lt"><thead><tr><th>#</th><th style="text-align:left">Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th><th>Form</th></tr></thead><tbody>`;
       const n=rows.length;
-      rows.forEach(({e,s},i)=>{const t=e.team;const v=k=>s[k]?s[k].displayValue:'';
-        const pos=+(v('rank')||i+1),zk=groups.length===1?zoneOf(code,pos,n):null,nk=groups.length===1&&i<n-1?zoneOf(code,pos+1,n):null;
-        let col=zk?ZC[zk]:(e.note&&e.note.color?e.note.color.replace(/^#+/,'#'):'');
-        if(zk)usedZ.add(zk);else if(e.note&&e.note.description)notes.set(col,e.note.description);
+      rows.forEach((r,i)=>{const t=r.t,e=r.e;
+        const pos=i+1,zk=groups.length===1?zoneOf(code,pos,n):null,nk=groups.length===1&&i<n-1?zoneOf(code,pos+1,n):null;
+        let col=zk?ZC[zk]:(!anyLive&&e.note&&e.note.color?e.note.color.replace(/^#+/,'#'):'');
+        if(zk)usedZ.add(zk);else if(!anyLive&&e.note&&e.note.description)notes.set(col,e.note.description);
         const line=zk!==nk&&(zk||nk)&&i<n-1?ZC[zk&&nk?(zk.match(/rel|rpo/)?zk:nk):(zk||nk)]:'';
-        html+=`<tr class="${fids.has(t.id)?'me':''} ${line?'zl':''}" style="${line?'--zc:'+line:''}"><td class="pos">${col?`<i style="background:${esc(col)}"></i>`:''}${v('rank')||i+1}</td>
-          <td class="tm">${img(t.logos&&t.logos[0]&&t.logos[0].href)}${esc(t.shortDisplayName||t.displayName)}</td>
-          <td>${v('gamesPlayed')}</td><td>${v('wins')}</td><td>${v('ties')}</td><td>${v('losses')}</td><td>${v('pointDifferential')}</td><td class="pts">${v('points')}</td>
+        const mv=r.rank0-pos;
+        const arrow=anyLive&&mv?`<span style="font-size:9px;color:${mv>0?'var(--win)':'var(--loss)'};margin-left:1px">${mv>0?'▲':'▼'}</span>`:'';
+        const lv=r.live?`<span style="font:600 10px var(--mono);color:var(--ink);background:${r.live.res==='W'?'var(--win)':r.live.res==='D'?'var(--sig)':'var(--loss)'};padding:1px 3px;margin-right:5px;vertical-align:1px">${r.live.f}-${r.live.a}</span>`:'';
+        html+=`<tr class="${fids.has(t.id)?'me':''} ${line?'zl':''}" style="${line?'--zc:'+line:''}${r.live?';background:rgba(255,212,0,.04)':''}"><td class="pos">${col?`<i style="background:${esc(col)}"></i>`:''}${pos}${arrow}</td>
+          <td class="tm">${img(t.logos&&t.logos[0]&&t.logos[0].href)}${lv}${esc(t.shortDisplayName||t.displayName)}</td>
+          <td>${r.gp}</td><td>${r.w}</td><td>${r.d}</td><td>${r.l}</td><td>${r.gd>0?'+':''}${r.gd}</td><td class="pts">${r.pts}</td>
           <td>${formHTML(formOf(ms,t.id))}</td></tr>`});
       html+='</tbody></table>';
     });
+    if(anyLive)html=`<div class="note" style="color:var(--paper)"><b style="color:var(--sig)">● LIVE TABLE</b> · ${inPlay.length} game${inPlay.length===1?'':'s'} in play, counted as if they finished now. ▲▼ shows who's moving. Updates every 40 seconds.</div>`+html;
+    clearTimeout(tableTimer);
+    if(anyLive||today.some(m=>m.state==='pre'&&m.date-Date.now()<15*60000))tableTimer=setTimeout(()=>{if(tab==='tables'&&$('#tl')&&$('#tl').value===code)refreshTable()},40000);
     if(usedZ.size)html=`<div class="zkey">${[...usedZ].map(k=>`<span><i style="background:${ZC[k]}"></i>${ZN[k]}</span>`).join('')}</div>`+html;
     if(notes.size)html+=`<div class="key">${[...notes].map(([c,d])=>`<span><i style="background:${esc(c)}"></i>${esc(d)}</span>`).join('')}</div>`;
     $('#tb').innerHTML=html;
@@ -877,7 +897,7 @@ document.querySelector('.ticker').onclick=openVidi;
 /* ---------- tabs ---------- */
 let tab='live';
 const R={live:renderLive,fixtures:renderFixtures,tables:renderTables,stats:renderStats,streams:renderStreams,team:renderTeam};
-function go(t){tab=t;clearTimeout(liveTimer);closeSheet();document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));window.scrollTo(0,0);R[t]()}
+function go(t){tab=t;clearTimeout(liveTimer);clearTimeout(tableTimer);closeSheet();document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));window.scrollTo(0,0);R[t]()}
 $('#nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.t)};
 window.goBack=()=>{if(vp){closeVidi();return true}if(!$('#sheetWrap').classList.contains('hidden')){closeSheet();return true}if(tab!=='live'){go('live');return true}return false};
 window.onResumeApp=()=>{if(tab==='live')fillBoard();if(tab==='streams')renderStreams();if(tab==='team')renderTeam()};

@@ -6,8 +6,8 @@ android {
         applicationId 'uk.lillystone.vidiprinter'
         minSdk 26
         targetSdk 34
-        versionCode 5
-        versionName '2.3'
+        versionCode 6
+        versionName '2.4'
     }
     signingConfigs {
         fixed { storeFile file('vidiprinter.keystore'); storePassword 'vidiprinter'; keyAlias 'vidi'; keyPassword 'vidiprinter' }
