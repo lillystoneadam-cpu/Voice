@@ -1,0 +1,272 @@
+package uk.lillystone.vidiprinter;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.media.AudioAttributes;
+import android.media.RingtoneManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.IBinder;
+import android.os.PowerManager;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Background watcher: polls live scores for followed teams/leagues, raises goal alerts, and scans YouTube for live football. */
+public class GoalService extends Service {
+    static final String CH_WATCH = "watch", CH_GOAL = "goals2";
+    static final int ID_WATCH = 1;
+    static final String ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer/";
+
+    private HandlerThread thread;
+    private Handler h;
+    private PowerManager.WakeLock wake;
+    private long lastScan = 0;
+    private final Set<String> knownEvents = new HashSet<>();
+    private int alertId = 100;
+
+    static void start(Context c) {
+        Intent i = new Intent(c, GoalService.class);
+        if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+    }
+
+    static void stop(Context c) { c.stopService(new Intent(c, GoalService.class)); }
+
+    static void channels(Context c) {
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        NotificationChannel w = new NotificationChannel(CH_WATCH, "Score watcher", NotificationManager.IMPORTANCE_MIN);
+        w.setShowBadge(false);
+        nm.createNotificationChannel(w);
+        NotificationChannel g = new NotificationChannel(CH_GOAL, "Goal alerts", NotificationManager.IMPORTANCE_HIGH);
+        g.enableVibration(true);
+        g.setVibrationPattern(new long[]{0, 400, 150, 400, 150, 800});
+        g.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        g.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).build());
+        nm.createNotificationChannel(g);
+    }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        channels(this);
+        thread = new HandlerThread("vidi-watch");
+        thread.start();
+        h = new Handler(thread.getLooper());
+        wake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "vidi:live");
+        wake.setReferenceCounted(false);
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        Notification n = watchNote("Watching your teams");
+        if (Build.VERSION.SDK_INT >= 34) startForeground(ID_WATCH, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else startForeground(ID_WATCH, n);
+        h.removeCallbacksAndMessages(null);
+        h.post(this::tick);
+        return START_STICKY;
+    }
+
+    private Notification watchNote(String text) {
+        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this, CH_WATCH)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle("Vidiprinter")
+                .setContentText(text)
+                .setContentIntent(open)
+                .setOngoing(true)
+                .build();
+    }
+
+    private void tick() {
+        long next = 5 * 60_000L;
+        try {
+            int live = poll();
+            next = live > 0 ? 40_000L : 5 * 60_000L;
+            if (live > 0) wake.acquire(10 * 60_000L); else if (wake.isHeld()) wake.release();
+            getSystemService(NotificationManager.class).notify(ID_WATCH,
+                    watchNote(live > 0 ? live + " match" + (live == 1 ? "" : "es") + " live that you follow" : "No followed matches live right now"));
+        } catch (Exception ignored) { }
+        if ("1".equals(Prefs.get(this, "yt_bg", "1")) && System.currentTimeMillis() - lastScan > 12 * 60_000L) {
+            lastScan = System.currentTimeMillis();
+            try { YouTubeScanner.scan(this); } catch (Exception ignored) { }
+        }
+        h.postDelayed(this::tick, next);
+    }
+
+    /** Returns the number of live matches involving followed teams or alert leagues. */
+    private int poll() throws Exception {
+        JSONArray favs = new JSONArray(Prefs.get(this, "favs", "[]"));
+        JSONArray alertLeagues = new JSONArray(Prefs.get(this, "alertLeagues", "[]"));
+        boolean ftAlerts = "1".equals(Prefs.get(this, "ftAlerts", "1"));
+        Set<String> favIds = new HashSet<>();
+        Set<String> leagues = new LinkedHashSet<>();
+        Set<String> allGoalLeagues = new HashSet<>();
+        for (int i = 0; i < favs.length(); i++) {
+            JSONObject f = favs.getJSONObject(i);
+            favIds.add(f.optString("id"));
+            leagues.add(f.optString("league"));
+        }
+        for (int i = 0; i < alertLeagues.length(); i++) {
+            leagues.add(alertLeagues.getString(i));
+            allGoalLeagues.add(alertLeagues.getString(i));
+        }
+        if (leagues.isEmpty()) return 0;
+
+        Set<String> seen = new HashSet<>();
+        JSONArray seenArr = new JSONArray(Prefs.get(this, "seenGoals", "[]"));
+        for (int i = 0; i < seenArr.length(); i++) seen.add(seenArr.getString(i));
+        List<String> newlySeen = new ArrayList<>();
+        int live = 0;
+
+        for (String lg : leagues) {
+            if (lg == null || lg.isEmpty()) continue;
+            JSONObject sb;
+            try { sb = new JSONObject(Net.get(ESPN + lg + "/scoreboard", null)); } catch (Exception e) { continue; }
+            String leagueName = "";
+            JSONArray lgs = sb.optJSONArray("leagues");
+            if (lgs != null && lgs.length() > 0) leagueName = lgs.getJSONObject(0).optString("name");
+            JSONArray events = sb.optJSONArray("events");
+            if (events == null) continue;
+            for (int i = 0; i < events.length(); i++) {
+                JSONObject ev = events.getJSONObject(i);
+                String evId = ev.optString("id");
+                JSONObject comp = ev.getJSONArray("competitions").getJSONObject(0);
+                JSONObject st = ev.getJSONObject("status");
+                String state = st.getJSONObject("type").optString("state");
+                JSONArray cs = comp.getJSONArray("competitors");
+                JSONObject home = null, away = null;
+                for (int k = 0; k < cs.length(); k++) {
+                    JSONObject c = cs.getJSONObject(k);
+                    if ("home".equals(c.optString("homeAway"))) home = c; else away = c;
+                }
+                if (home == null || away == null) continue;
+                String hId = home.getJSONObject("team").optString("id"), aId = away.getJSONObject("team").optString("id");
+                boolean isFav = favIds.contains(hId) || favIds.contains(aId);
+                boolean watch = isFav || allGoalLeagues.contains(lg);
+                if (!watch) continue;
+                if ("in".equals(state)) live++;
+                boolean firstLook = !knownEvents.contains(evId) && !"1".equals(Prefs.get(this, "ev_" + evId, ""));
+                knownEvents.add(evId);
+                Prefs.put(this, "ev_" + evId, "1");
+
+                String hName = home.getJSONObject("team").optString("shortDisplayName"), aName = away.getJSONObject("team").optString("shortDisplayName");
+                String line = hName + " " + home.optString("score") + " – " + away.optString("score") + " " + aName;
+
+                JSONArray det = comp.optJSONArray("details");
+                if (det != null) {
+                    for (int d = 0; d < det.length(); d++) {
+                        JSONObject g = det.getJSONObject(d);
+                        if (!g.optBoolean("scoringPlay")) continue;
+                        String clock = g.optJSONObject("clock") != null ? g.getJSONObject("clock").optString("displayValue") : "";
+                        String scorer = "";
+                        JSONArray ath = g.optJSONArray("athletesInvolved");
+                        if (ath != null && ath.length() > 0) scorer = ath.getJSONObject(0).optString("displayName");
+                        String key = evId + "|" + clock + "|" + scorer;
+                        if (seen.contains(key)) continue;
+                        seen.add(key);
+                        newlySeen.add(key);
+                        if (firstLook || !"in".equals(state) && !"post".equals(state)) continue;
+                        String teamId = g.optJSONObject("team") != null ? g.getJSONObject("team").optString("id") : "";
+                        String teamName = teamId.equals(hId) ? home.getJSONObject("team").optString("displayName") : away.getJSONObject("team").optString("displayName");
+                        String logo = teamId.equals(hId) ? home.getJSONObject("team").optString("logo") : away.getJSONObject("team").optString("logo");
+                        String kind = g.optBoolean("ownGoal") ? "Own goal" : g.optBoolean("penaltyKick") ? "Penalty" : "Goal";
+                        goalAlert(kind, scorer.isEmpty() ? "Goal" : scorer, teamName, clock, line, leagueName, logo, favIds.contains(teamId));
+                    }
+                }
+                if (ftAlerts && isFav && "post".equals(state) && !firstLook) {
+                    String k = evId + "|FT";
+                    if (!seen.contains(k)) {
+                        seen.add(k);
+                        newlySeen.add(k);
+                        simpleAlert("Full time", line + "  ·  " + leagueName);
+                    }
+                } else if ("post".equals(state)) {
+                    String k = evId + "|FT";
+                    if (!seen.contains(k)) { seen.add(k); newlySeen.add(k); }
+                }
+            }
+        }
+        if (!newlySeen.isEmpty()) {
+            for (String k : newlySeen) seenArr.put(k);
+            JSONArray trimmed = new JSONArray();
+            for (int i = Math.max(0, seenArr.length() - 600); i < seenArr.length(); i++) trimmed.put(seenArr.get(i));
+            Prefs.put(this, "seenGoals", trimmed.toString());
+        }
+        return live;
+    }
+
+    private void goalAlert(String kind, String scorer, String team, String minute, String line, String league, String logo, boolean forFav) {
+        Intent gi = new Intent(this, GoalActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra("kind", kind).putExtra("scorer", scorer).putExtra("team", team)
+                .putExtra("minute", minute).putExtra("line", line).putExtra("league", league)
+                .putExtra("logo", logo).putExtra("fav", forFav);
+        int id = alertId++;
+        PendingIntent full = PendingIntent.getActivity(this, id, gi, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification n = new Notification.Builder(this, CH_GOAL)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle("⚽ " + kind.toUpperCase() + " – " + team)
+                .setContentText(scorer + " " + minute + "   " + line)
+                .setStyle(new Notification.BigTextStyle().bigText(scorer + " " + minute + "\n" + line + "\n" + league))
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setFullScreenIntent(full, true)
+                .setContentIntent(full)
+                .setAutoCancel(true)
+                .setTimeoutAfter(10 * 60_000L)
+                .build();
+        getSystemService(NotificationManager.class).notify(id, n);
+        Prefs.put(this, "lastGoal", line + " · " + scorer + " " + minute);
+    }
+
+    private void simpleAlert(String title, String text) {
+        Notification n = new Notification.Builder(this, CH_GOAL)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setAutoCancel(true)
+                .build();
+        getSystemService(NotificationManager.class).notify(alertId++, n);
+    }
+
+    /** Used by the "Test alert" button in settings. */
+    static void test(Context c) {
+        channels(c);
+        Intent gi = new Intent(c, GoalActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra("kind", "Goal").putExtra("scorer", "Test Scorer").putExtra("team", "Your Team")
+                .putExtra("minute", "90'+3'").putExtra("line", "Your Team 2 – 1 Rivals").putExtra("league", "Test alert")
+                .putExtra("fav", true);
+        PendingIntent full = PendingIntent.getActivity(c, 99, gi, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification n = new Notification.Builder(c, CH_GOAL)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle("⚽ GOAL – Your Team")
+                .setContentText("Test Scorer 90'+3'   Your Team 2 – 1 Rivals")
+                .setCategory(Notification.CATEGORY_ALARM)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setFullScreenIntent(full, true)
+                .setContentIntent(full)
+                .setAutoCancel(true)
+                .build();
+        c.getSystemService(NotificationManager.class).notify(99, n);
+    }
+
+    @Override public void onDestroy() {
+        h.removeCallbacksAndMessages(null);
+        thread.quitSafely();
+        if (wake.isHeld()) wake.release();
+        super.onDestroy();
+    }
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+}

@@ -1,0 +1,63 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0B0F14;--paper:#ECE7DA;--sig:#FFD400;--dim:#8A93A0}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--ink);color:var(--paper);font-family:"Barlow Condensed","Arial Narrow",sans-serif;overflow:hidden}
+.flash{position:fixed;inset:0;background:var(--sig);animation:flash .9s steps(1) 4}
+@keyframes flash{0%{opacity:.9}50%{opacity:0}}
+.wrap{position:relative;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center}
+.ball{width:42vw;max-width:220px;aspect-ratio:1;animation:drop 1.1s cubic-bezier(.3,1.6,.5,1) both,spin 6s linear 1.1s infinite}
+@keyframes drop{from{transform:translateY(-120vh) rotate(-200deg)}to{transform:none}}
+@keyframes spin{to{transform:rotate(360deg)}}
+.net{position:fixed;inset:0;background:
+ repeating-linear-gradient(45deg,rgba(236,231,218,.05) 0 2px,transparent 2px 26px),
+ repeating-linear-gradient(-45deg,rgba(236,231,218,.05) 0 2px,transparent 2px 26px);animation:ripple 1.2s ease-out 1s both}
+@keyframes ripple{from{transform:scale(1.15);opacity:0}to{transform:scale(1);opacity:1}}
+h1{margin:18px 0 0;font-weight:800;font-size:22vw;line-height:.85;letter-spacing:.02em;color:var(--sig);animation:pop .5s cubic-bezier(.2,1.8,.4,1) .9s both}
+h1.og,h1.pen{font-size:15vw}
+@keyframes pop{from{transform:scale(.2);opacity:0}}
+.scorer{font-weight:800;font-size:9vw;text-transform:uppercase;margin-top:14px;animation:up .5s ease-out 1.3s both}
+.team{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;font-size:6vw;text-transform:uppercase;color:var(--paper);opacity:.9;animation:up .5s ease-out 1.45s both}
+.team img{width:9vw;height:9vw;object-fit:contain}
+.line{margin-top:22px;font:500 4.6vw "IBM Plex Mono",monospace;background:#000;color:var(--sig);padding:8px 14px;text-transform:uppercase;animation:up .5s ease-out 1.6s both}
+.lg{margin-top:10px;font:500 3.4vw "IBM Plex Mono",monospace;color:var(--dim);text-transform:uppercase;letter-spacing:.06em;animation:up .5s ease-out 1.7s both}
+@keyframes up{from{transform:translateY(20px);opacity:0}}
+.acts{position:fixed;left:0;right:0;bottom:32px;display:flex;gap:10px;justify-content:center}
+.acts button{font:700 16px "Barlow Condensed",sans-serif;letter-spacing:.1em;text-transform:uppercase;height:46px;padding:0 22px;border:1px solid #2E3946;background:#141B24;color:var(--paper)}
+.acts button.y{background:var(--sig);color:var(--ink);border-color:var(--sig)}
+</style></head>
+<body>
+<div class="net"></div><div class="flash"></div>
+<div class="wrap">
+  <svg class="ball" viewBox="0 0 100 100" aria-hidden="true">
+    <circle cx="50" cy="50" r="47" fill="#ECE7DA" stroke="#0B0F14" stroke-width="2"/>
+    <polygon points="50,30 63,39.5 58,55 42,55 37,39.5" fill="#0B0F14"/>
+    <g stroke="#0B0F14" stroke-width="2.5" fill="none">
+      <path d="M50 30V8M63 39.5l20-7M58 55l13 18M42 55L29 73M37 39.5l-20-7"/>
+    </g>
+    <path d="M50 4l10 4-10 0-10 0z M90 30l3 13-8-8z M78 84l-14 9 4-11z M22 84l14 9-4-11z M10 30l-3 13 8-8z" fill="#0B0F14"/>
+  </svg>
+  <h1 id="k">GOAL!</h1>
+  <div class="scorer" id="s"></div>
+  <div class="team" id="t"></div>
+  <div class="line" id="l"></div>
+  <div class="lg" id="g"></div>
+</div>
+<div class="acts"><button onclick="window.Goal?Goal.close():history.back()">Dismiss</button><button class="y" onclick="window.Goal&&Goal.open()">Open app</button></div>
+<script>
+const q=new URLSearchParams(location.search),g=k=>q.get(k)||'';
+const kind=g('kind')||'Goal';
+const k=document.getElementById('k');
+k.textContent=kind==='Own goal'?'OWN GOAL!':kind==='Penalty'?'PENALTY!':'GOAL!';
+if(kind!=='Goal')k.className=kind==='Own goal'?'og':'pen';
+document.getElementById('s').textContent=g('scorer')+(g('minute')?'  '+g('minute'):'');
+const t=document.getElementById('t');
+if(g('logo')){const i=new Image();i.src=g('logo');i.onerror=()=>i.remove();t.appendChild(i)}
+t.appendChild(document.createTextNode(g('team')));
+document.getElementById('l').textContent=g('line');
+document.getElementById('g').textContent=g('league');
+if(navigator.vibrate)navigator.vibrate([0,300,120,300,120,600]);
+</script>
+</body></html>
