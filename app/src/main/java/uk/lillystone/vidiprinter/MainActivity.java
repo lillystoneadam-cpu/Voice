@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void setSound(String id, String v) { Prefs.put(MainActivity.this, "sound_" + id, v); }
-        @JavascriptInterface public void preview(String id) { Sound.play(MainActivity.this, Sound.forTeam(MainActivity.this, id, true)); }
+        @JavascriptInterface public void preview(String id) { ui.post(() -> Sound.preview(MainActivity.this, Sound.forTeam(MainActivity.this, id, true))); }
         @JavascriptInterface public void stopSound() { Sound.stop(); }
         @JavascriptInterface public void lockScores(boolean on) {
             Prefs.put(MainActivity.this, "lockScores", on ? "1" : "0");

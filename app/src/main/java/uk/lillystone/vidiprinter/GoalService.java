@@ -279,7 +279,8 @@ public class GoalService extends Service {
     /** Used by the "Test alert" button in settings. */
     static void test(Context c, String teamId) {
         channels(c);
-        boolean custom = teamId != null && !teamId.isEmpty() && Sound.play(c, Sound.forTeam(c, teamId, true));
+        if (teamId != null && !teamId.isEmpty()) Sound.preview(c, Sound.forTeam(c, teamId, true));
+        boolean custom = teamId != null && !teamId.isEmpty() && !Sound.forTeam(c, teamId, true).isEmpty();
         Intent gi = new Intent(c, GoalActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra("kind", "Goal").putExtra("scorer", "Test Scorer").putExtra("team", "Your Team")
