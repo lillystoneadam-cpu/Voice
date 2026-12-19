@@ -127,6 +127,14 @@ public class MainActivity extends Activity {
                 notifSettings();
             });
         }
+        @JavascriptInterface public boolean canOverlay() { return Settings.canDrawOverlays(MainActivity.this); }
+        @JavascriptInterface public void fixOverlay() {
+            ui.post(() -> {
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                } catch (Exception e) { notifSettings(); }
+            });
+        }
         @JavascriptInterface public boolean batteryOk() {
             return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
         }

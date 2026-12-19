@@ -242,12 +242,12 @@ const LOCK=/lock=1/.test(location.search);
 const A = window.App || {
   get:(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},
   set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}},
-  alerts(){},restartWatcher(){},testGoal(){alert('Goal alert test')},canFullScreen:()=>true,fixFullScreen(){},
+  alerts(){},restartWatcher(){},testGoal(){alert('Goal alert test')},canFullScreen:()=>true,fixFullScreen(){},canOverlay:()=>true,fixOverlay(){},
   batteryOk:()=>true,fixBattery(){},notifSettings(){},scanStreams(){setTimeout(()=>window.onStreams&&onStreams(0),300)},
   play(id){window.open('https://www.youtube.com/watch?v='+id)},open(u){window.open(u)}
 };
-['alerts','restartWatcher','testGoal','testTeam','pickSound','setSound','preview','stopSound','lockScores','previewLock','unlock','close','fixFullScreen','fixBattery','notifSettings','scanStreams','play','open'].forEach(k=>{if(!A[k])A[k]=k==='setSound'?(id,v)=>A.set('sound_'+id,v):()=>{}});
-if(!A.canFullScreen)A.canFullScreen=()=>true;if(!A.batteryOk)A.batteryOk=()=>true;
+['alerts','restartWatcher','testGoal','testTeam','pickSound','setSound','preview','stopSound','lockScores','previewLock','unlock','close','fixFullScreen','fixOverlay','fixBattery','notifSettings','scanStreams','play','open'].forEach(k=>{if(!A[k])A[k]=k==='setSound'?(id,v)=>A.set('sound_'+id,v):()=>{}});
+if(!A.canFullScreen)A.canFullScreen=()=>true;if(!A.batteryOk)A.batteryOk=()=>true;if(!A.canOverlay)A.canOverlay=()=>true;
 const getJ=(k,d)=>{try{return JSON.parse(A.get(k,JSON.stringify(d)))}catch(e){return d}};
 const setJ=(k,v)=>A.set(k,JSON.stringify(v));
 
@@ -744,12 +744,13 @@ async function renderTeam(){
   html+=`<div class="chips">${f.map(x=>`<span class="chip ${cur&&x.id===cur.id?'on':''}" data-c="${x.id}">${img(x.logo)}${esc(x.name)}<button class="x" data-x="${x.id}">✕</button></span>`).join('')}<button class="chip" id="add">+ Add team</button></div>`;
   if(cur)html+=`<div id="tm"><div class="load">Loading ${esc(cur.name)}</div></div>`;
   // alerts
-  const fs=A.canFullScreen(),bat=A.batteryOk();
+  const fs=A.canFullScreen(),bat=A.batteryOk(),ov=A.canOverlay();
   html+=`<div class="sec"><h2>Goal alerts</h2></div>
    <div class="set"><div><b>Goal alerts</b><small>A football flashes up full screen with the scorer — even on the lock screen</small></div><button class="sw ${alertsOn?'on':''}" id="swA"></button></div>
    <div class="set"><div><b>Full-time results</b><small>For the teams you follow</small></div><button class="sw ${ft?'on':''}" id="swF"></button></div>
    <div class="set"><div><b>Background stream finder</b><small>Search YouTube for live football every 12 minutes</small></div><button class="sw ${ytbg?'on':''}" id="swY"></button></div>
    ${alertsOn&&!fs?`<div class="warn">Android is blocking full-screen alerts for this app, so goals will only show as a normal notification.<br><button class="btn red" onclick="A.fixFullScreen()">Allow full-screen alerts</button></div>`:''}
+   ${alertsOn&&!ov?`<div class="warn">While you're using the phone, Samsung shrinks goal alerts to a tiny pop-up. Let Vidiprinter appear on top and goals drop down as a full card with the score, scorer and every goal.<br><button class="btn red" onclick="A.fixOverlay()">Allow appear on top</button></div>`:''}
    ${alertsOn&&!bat?`<div class="warn">Samsung may put the app to sleep and you'll miss goals. Let it run unrestricted.<br><button class="btn red" onclick="A.fixBattery()">Turn off battery limits</button></div>`:''}
    <div class="btns"><button class="btn" onclick="A.testGoal()">⚽ Test a goal alert</button><button class="btn" onclick="A.notifSettings()">Notification settings</button></div>
    ${f.length?`<div class="sec"><h2>Goal sounds</h2><small>Per team</small></div>`+f.map(x=>{const v=A.get('sound_'+x.id,/leicester/i.test(x.name)?'golchant':'chant');const nm=A.get('soundname_'+x.id,'');

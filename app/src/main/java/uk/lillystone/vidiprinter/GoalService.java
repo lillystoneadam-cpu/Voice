@@ -27,7 +27,8 @@ import org.json.JSONObject;
 
 /** Background watcher: polls live scores for followed teams/leagues, raises goal alerts, and scans YouTube for live football. */
 public class GoalService extends Service {
-    static final String CH_WATCH = "watch", CH_GOAL = "goals2", CH_QUIET = "goals_custom", CH_LOCK = "lock";
+    static final String CH_WATCH = "watch", CH_GOAL = "goals2", CH_QUIET = "goals_custom", CH_LOCK = "lock",
+            CH_SHADE = "goals_shade", CH_SHADE_Q = "goals_shade_q";
     static final int ID_WATCH = 1;
     static final String ESPN = "https://site.api.espn.com/apis/site/v2/sports/soccer/";
 
@@ -68,6 +69,20 @@ public class GoalService extends Service {
         l.enableVibration(false);
         l.setShowBadge(false);
         nm.createNotificationChannel(l);
+        // Used while our own drop-down card is on screen: sound and buzz, but no system pop-up on top of it.
+        NotificationChannel sh = new NotificationChannel(CH_SHADE, "Goal alerts (while using phone)", NotificationManager.IMPORTANCE_DEFAULT);
+        sh.enableVibration(true);
+        sh.setVibrationPattern(new long[]{0, 400, 150, 400, 150, 800});
+        sh.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        sh.setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT).build());
+        nm.createNotificationChannel(sh);
+        NotificationChannel shq = new NotificationChannel(CH_SHADE_Q, "Goal alerts (while using phone, team sound)", NotificationManager.IMPORTANCE_DEFAULT);
+        shq.setSound(null, null);
+        shq.enableVibration(true);
+        shq.setVibrationPattern(new long[]{0, 400, 150, 400, 150, 800});
+        shq.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+        nm.createNotificationChannel(shq);
     }
 
     /** When the screen goes off, queue the live-scores screen so it is what shows when the phone is woken. */
@@ -271,26 +286,7 @@ public class GoalService extends Service {
                 .putExtra("kind", kind).putExtra("scorer", scorer).putExtra("team", team)
                 .putExtra("minute", minute).putExtra("line", line).putExtra("league", league)
                 .putExtra("logo", logo).putExtra("fav", forFav).putExtra("goals", goals);
-        int id = alertId++;
-        PendingIntent full = PendingIntent.getActivity(this, id, gi, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification n = new Notification.Builder(this, custom ? CH_QUIET : CH_GOAL)
-                .setSmallIcon(R.drawable.ic_notif)
-                .setContentTitle("⚽ " + kind.toUpperCase() + "!  " + line)
-                .setContentText(scorer + " " + minute + " · " + team)
-                .setSubText(league + (matchClock.isEmpty() ? "" : " · " + matchClock))
-                .setLargeIcon(big)
-                .setColor(0xFFFFD400)
-                .setStyle(new Notification.BigTextStyle()
-                        .setBigContentTitle("⚽ " + kind.toUpperCase() + "!  " + line)
-                        .bigText(scorer + " " + minute + " for " + team + "\n\n" + goals))
-                .setCategory(Notification.CATEGORY_ALARM)
-                .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setFullScreenIntent(full, true)
-                .setContentIntent(full)
-                .setAutoCancel(true)
-                .setTimeoutAfter(10 * 60_000L)
-                .build();
-        getSystemService(NotificationManager.class).notify(id, n);
+        deliver(this, alertId++, custom, gi, kind, line, scorer, minute, team, league, matchClock, goals, big);
         Prefs.put(this, "lastGoal", line + " · " + scorer + " " + minute);
     }
 
@@ -318,22 +314,39 @@ public class GoalService extends Service {
                 .putExtra("minute", "90'+3'").putExtra("line", "Your Team 2 – 1 Rivals").putExtra("league", "Test alert")
                 .putExtra("goals", "⚽ 12'  Rival Striker  RIV\n⚽ 55'  Test Winger  YOU\n⚽ 90'+3'  Test Scorer  YOU")
                 .putExtra("fav", true);
-        PendingIntent full = PendingIntent.getActivity(c, 99, gi, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification n = new Notification.Builder(c, custom ? CH_QUIET : CH_GOAL)
+        deliver(c, 99, custom, gi, "Goal", "Your Team 2 – 1 Rivals", "Test Scorer", "90'+3'", "Your Team", "Test alert", "90'+3'",
+                "⚽ 12'  Rival Striker  RIV\n⚽ 55'  Test Winger  YOU\n⚽ 90'+3'  Test Scorer  YOU", null);
+    }
+
+    /**
+     * Shows a goal. Phone in use and "appear on top" allowed: our own drop-down card plus a quiet entry in the shade
+     * (Samsung's Brief pop-up style would otherwise shrink it to a tiny pill). Otherwise: high-priority notification
+     * whose full-screen intent wakes the lock screen with the GOAL! splash.
+     */
+    static void deliver(Context c, int id, boolean custom, Intent gi, String kind, String line, String scorer, String minute,
+                        String team, String league, String matchClock, String goals, android.graphics.Bitmap big) {
+        boolean banner = GoalBanner.allowed(c) && GoalBanner.phoneInUse(c);
+        String who = scorer + " " + minute + " · " + team;
+        PendingIntent full = PendingIntent.getActivity(c, id, gi, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        String ch = banner ? (custom ? CH_SHADE_Q : CH_SHADE) : (custom ? CH_QUIET : CH_GOAL);
+        Notification.Builder b = new Notification.Builder(c, ch)
                 .setSmallIcon(R.drawable.ic_notif)
-                .setContentTitle("⚽ GOAL!  Your Team 2 – 1 Rivals")
-                .setContentText("Test Scorer 90'+3' · Your Team")
-                .setSubText("Test alert · 90'+3'")
+                .setContentTitle("⚽ " + kind.toUpperCase() + "!  " + line)
+                .setContentText(who)
+                .setSubText(league + (matchClock == null || matchClock.isEmpty() ? "" : " · " + matchClock))
                 .setColor(0xFFFFD400)
-                .setStyle(new Notification.BigTextStyle().setBigContentTitle("⚽ GOAL!  Your Team 2 – 1 Rivals")
-                        .bigText("Test Scorer 90'+3' for Your Team\n\n⚽ 12'  Rival Striker  RIV\n⚽ 55'  Test Winger  YOU\n⚽ 90'+3'  Test Scorer  YOU"))
+                .setStyle(new Notification.BigTextStyle()
+                        .setBigContentTitle("⚽ " + kind.toUpperCase() + "!  " + line)
+                        .bigText(scorer + " " + minute + " for " + team + (goals == null || goals.isEmpty() ? "" : "\n\n" + goals)))
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
-                .setFullScreenIntent(full, true)
                 .setContentIntent(full)
                 .setAutoCancel(true)
-                .build();
-        c.getSystemService(NotificationManager.class).notify(99, n);
+                .setTimeoutAfter(10 * 60_000L);
+        if (big != null) b.setLargeIcon(big);
+        if (!banner) b.setFullScreenIntent(full, true);
+        c.getSystemService(NotificationManager.class).notify(id, b.build());
+        if (banner) GoalBanner.show(c, gi, kind, line, who, league, goals, big);
     }
 
     @Override public void onDestroy() {
