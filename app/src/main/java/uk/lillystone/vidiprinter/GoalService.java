@@ -179,7 +179,7 @@ public class GoalService extends Service {
         for (String lg : leagues) {
             if (lg == null || lg.isEmpty()) continue;
             JSONObject sb;
-            try { sb = new JSONObject(Net.get(ESPN + lg + "/scoreboard", null)); } catch (Exception e) { continue; }
+            try { sb = Sofa.handles(lg) ? Sofa.scoreboard(lg) : new JSONObject(Net.get(ESPN + lg + "/scoreboard", null)); } catch (Exception e) { continue; }
             String leagueName = "";
             JSONArray lgs = sb.optJSONArray("leagues");
             if (lgs != null && lgs.length() > 0) leagueName = lgs.getJSONObject(0).optString("name");

@@ -254,6 +254,14 @@ const setJ=(k,v)=>A.set(k,JSON.stringify(v));
 /* ---------- competitions (ESPN codes) ---------- */
 const GROUPS=[
  ['England','ENG',[['eng.1','Premier League'],['eng.2','Championship'],['eng.3','League One'],['eng.4','League Two'],['eng.5','National League'],['eng.fa','FA Cup'],['eng.league_cup','EFL Cup'],['eng.trophy','EFL Trophy']]],
+ ['Non-League','NL',[['nl.176','National League North'],['nl.174','National League South'],
+   ['nl.1111','NPL Premier'],['nl.1131','Isthmian Premier'],['nl.11342','Southern League Premier Central'],['nl.11340','Southern League Premier South'],
+   ['nl.22931','NPL Division One West'],['nl.21485','NPL Division One East'],['nl.22958','NPL Division One Midlands'],
+   ['nl.19275','Isthmian North'],['nl.17242','Isthmian South Central'],['nl.19126','Isthmian South East'],
+   ['nl.23298','Southern League Division One Central'],['nl.23552','Southern League Division One South'],
+   ['nl.26670','Western League Premier'],['nl.24252','Midland League Premier'],['nl.21076','Combined Counties Premier South'],
+   ['nl.28942','Northern League Division One'],['nl.28539','Northern League Division Two'],
+   ['nl.628','FA Trophy'],['nl.23957','National League Cup']]],
  ['Scotland','SCO',[['sco.1','Premiership'],['sco.2','Championship'],['sco.3','League One'],['sco.4','League Two'],['sco.tennents','Scottish Cup'],['sco.cis','League Cup'],['sco.challenge','Challenge Cup']]],
  ['Wales & Ireland','W/I',[['wal.1','Cymru Premier'],['nir.1','NIFL Premiership'],['irl.1','League of Ireland']]],
  ['Spain','ESP',[['esp.1','LaLiga'],['esp.2','LaLiga 2'],['esp.copa_del_rey','Copa del Rey']]],
@@ -268,9 +276,12 @@ const GROUPS=[
  ['International','INT',[['fifa.world','World Cup'],['fifa.worldq.uefa','WC Qualifying UEFA'],['fifa.friendly','Friendlies'],['fifa.cwc','Club World Cup']]],
  ['Women','W',[['eng.w.1','Women\'s Super League'],['uefa.wchampions','Women\'s Champions League'],['usa.nwsl','NWSL'],['fifa.wwc','Women\'s World Cup']]],
 ];
+/* more non-league competitions found in the feed on an earlier run (refreshed in the background, see sofaDiscover) */
+try{const known=new Set(GROUPS.flatMap(g=>g[2].map(x=>x[0])));const extra=JSON.parse(localStorage.getItem('nlExtra')||'[]').filter(x=>!known.has(x[0]));
+  if(extra.length)GROUPS.splice(2,0,['More non-league','NL',extra])}catch(e){}
 const LEAGUES=[];const LG={};
 GROUPS.forEach(([g,cc,ls],gi)=>ls.forEach(([code,name],li)=>{const o={code,name,group:g,cc,order:gi*100+li};LEAGUES.push(o);LG[code]=o}));
-const TABLE_LEAGUES=LEAGUES.filter(l=>!/cup|_cup|fa$|trophy|tennents|cis|challenge|copa|coppa|pokal|coupe|champions|europa|conf|nations|euroq|libertadores|sudamericana|world|friendly|cwc|wwc/.test(l.code));
+const TABLE_LEAGUES=LEAGUES.filter(l=>!/cup|_cup|fa$|trophy|tennents|cis|challenge|copa|coppa|pokal|coupe|champions|europa|conf|nations|euroq|libertadores|sudamericana|world|friendly|cwc|wwc/.test(l.code)&&!(l.code.startsWith('nl.')&&/trophy|vase|cup|shield/i.test(l.name)));
 
 /* ---------- helpers ---------- */
 const ESPN='https://site.api.espn.com/apis/site/v2/sports/soccer/';
@@ -278,9 +289,132 @@ const ESPN2='https://site.api.espn.com/apis/v2/sports/soccer/';
 const cache=new Map();
 async function api(url,ttl=45000){
   const c=cache.get(url);if(c&&Date.now()-c.t<ttl)return c.v;
-  const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);
-  const v=await r.json();cache.set(url,{t:Date.now(),v});return v;
+  const nl=/\/soccer\/(nl\.\d+)\/(scoreboard|standings|teams|statistics)(?:\?dates=(\d{8}))?/.exec(url);
+  let v;
+  if(nl)v=await sofaApi(nl[1],nl[2],nl[3],ttl);
+  else{const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);v=await r.json()}
+  cache.set(url,{t:Date.now(),v});return v;
 }
+
+/* ---------- non-league: Sofascore's feed, reshaped to look like ESPN's so the rest of the app needn't care ---------- */
+const SOFA='https://api.sofascore.com/api/v1/';
+const sofaCache=new Map(),sofaFly=new Map();
+function sget(path,ttl){
+  const c=sofaCache.get(path);if(c&&Date.now()-c.t<ttl)return Promise.resolve(c.v);
+  if(sofaFly.has(path))return sofaFly.get(path);
+  const p=fetch(SOFA+path).then(r=>{if(r.status===404)return null;if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+    .then(v=>{sofaCache.set(path,{t:Date.now(),v});return v}).finally(()=>sofaFly.delete(path));
+  sofaFly.set(path,p);return p;
+}
+const sLogo=id=>`https://api.sofascore.app/api/v1/team/${id}/image`;
+const sTeam=t=>({id:'s'+t.id,displayName:t.name,shortDisplayName:t.shortName||t.name,abbreviation:t.nameCode||String(t.shortName||t.name).slice(0,3).toUpperCase(),logo:sLogo(t.id),logos:[{href:sLogo(t.id)}]});
+function sStatus(e){
+  const s=e.status||{},ty=s.type,code=s.code;
+  if(ty==='inprogress'){
+    if(code===31||code===32||code===33)return {state:'in',name:'STATUS_HALFTIME',clock:'HT',detail:'HT'};
+    const t=e.time||{};let min='';
+    if(t.currentPeriodStartTimestamp){const base={6:0,7:45,41:90,42:105}[code]||0,cap={6:45,7:90,41:105,42:120}[code]||90;
+      const m=Math.max(1,Math.floor((Date.now()/1000-t.currentPeriodStartTimestamp)/60)+1+base);min=m>cap?`${cap}'+${m-cap}'`:m+"'"}
+    return {state:'in',name:code===41||code===42?'STATUS_EXTRA_TIME':'STATUS_IN_PROGRESS',clock:min||'LIVE',detail:min||'LIVE'};
+  }
+  if(ty==='finished')return {state:'post',name:code===110?'STATUS_FINAL_AET':code===120?'STATUS_FINAL_PEN':'STATUS_FULL_TIME',clock:"90'",detail:'FT'};
+  if(ty==='interrupted'||ty==='abandoned')return {state:'post',name:'STATUS_ABANDONED',clock:'',detail:'Abandoned'};
+  if(ty==='postponed'||ty==='canceled'||code===60||code===70)return {state:'pre',name:'STATUS_POSTPONED',clock:'',detail:'Postponed'};
+  return {state:'pre',name:'STATUS_SCHEDULED',clock:'',detail:''};
+}
+function sDetails(inc,hid,aid){
+  return (inc||[]).filter(i=>(i.incidentType==='goal'&&i.incidentClass!=='penaltyShootout')||i.incidentType==='card').slice().reverse().map(i=>{
+    const goal=i.incidentType==='goal';
+    const clk=i.time!=null?`${i.time}'`+(i.addedTime&&i.addedTime<60?`+${i.addedTime}'`:''):'';
+    const name=(i.player&&(i.player.name||i.player.shortName))||i.playerName||'';
+    return {scoringPlay:goal,ownGoal:goal&&i.incidentClass==='ownGoal',penaltyKick:goal&&i.incidentClass==='penalty',
+      yellowCard:!goal&&i.incidentClass==='yellow',redCard:!goal&&(i.incidentClass==='red'||i.incidentClass==='yellowRed'),
+      clock:{displayValue:clk},team:{id:i.isHome?hid:aid},athletesInvolved:name?[{id:i.player?'s'+i.player.id:'',displayName:name}]:[]};
+  });
+}
+function sEvent(e,inc){
+  const st=sStatus(e),h=sTeam(e.homeTeam),a=sTeam(e.awayTeam),pre=st.state==='pre'||st.name==='STATUS_ABANDONED'&&!e.homeScore;
+  const sc=x=>x?String(x.display!=null?x.display:x.current!=null?x.current:0):'0';
+  return {id:'s'+e.id,date:new Date(e.startTimestamp*1000).toISOString(),
+    status:{displayClock:st.clock,type:{state:st.state,name:st.name,shortDetail:st.detail,detail:st.detail}},
+    competitions:[{competitors:[{homeAway:'home',team:h,score:pre?'':sc(e.homeScore),winner:e.winnerCode===1},{homeAway:'away',team:a,score:pre?'':sc(e.awayScore),winner:e.winnerCode===2}],
+      details:inc?sDetails(inc,h.id,a.id):[],venue:e.venue&&e.venue.name?{fullName:e.venue.name}:undefined,
+      notes:e.roundInfo&&e.roundInfo.name?[{headline:e.roundInfo.name}]:[]}]};
+}
+/* goals & cards: only re-fetched when the score or status changes (or every 5 min while live), finished games remembered */
+const incMemo=new Map();
+async function sInc(e){
+  const ty=e.status&&e.status.type;if(ty!=='inprogress'&&ty!=='finished')return null;
+  const sk='inc:'+e.id;
+  if(ty==='finished'){try{const c=localStorage.getItem(sk);if(c)return JSON.parse(c)}catch(x){}}
+  const k=`${e.homeScore&&e.homeScore.current}-${e.awayScore&&e.awayScore.current}|${ty}`;
+  const m=incMemo.get(e.id);if(m&&m.k===k)return m.v;
+  try{const r=await sget('event/'+e.id+'/incidents',20000);
+    const v=((r&&r.incidents)||[]).filter(i=>i.incidentType==='goal'||i.incidentType==='card').map(i=>({incidentType:i.incidentType,incidentClass:i.incidentClass,time:i.time,addedTime:i.addedTime,isHome:i.isHome,player:i.player?{id:i.player.id,name:i.player.name}:null,playerName:i.playerName}));
+    incMemo.set(e.id,{k,v});if(ty==='finished'){try{localStorage.setItem(sk,JSON.stringify(v))}catch(x){}}return v}
+  catch(x){return m?m.v:null}
+}
+const utOf=code=>+code.slice(3);
+async function sSeason(ut){const r=await sget('unique-tournament/'+ut+'/seasons',43200000);if(!r||!r.seasons||!r.seasons.length)throw new Error('no season');return r.seasons[0].id}
+async function sofaDay(key,ttl){const r=await sget('sport/football/scheduled-events/'+key.slice(0,4)+'-'+key.slice(4,6)+'-'+key.slice(6),ttl);return (r&&r.events)||[]}
+function sZone(t){t=String(t||'');return /relegation/i.test(t)?ZC.rel:/play.?off/i.test(t)?ZC.po:/promotion|champion/i.test(t)?ZC.promo:'#8A93A0'}
+async function sofaApi(code,kind,key,ttl){
+  const ut=utOf(code),L=LG[code],name=L?L.name:'';
+  if(kind==='scoreboard'){
+    if(!key)return {leagues:[{name,season:{}}],events:[]};
+    const today=ymd(new Date()),near=key>=ymd(addDays(new Date(),-2))&&key<=today;
+    const all=await sofaDay(key,key===today?40000:key<today?3600000:900000);
+    const es=all.filter(e=>e.tournament&&e.tournament.uniqueTournament&&e.tournament.uniqueTournament.id===ut);
+    // goals for games in play and for followed teams; other finished games only if already fetched (or when opened)
+    const fids=favIds();
+    const incs=near?await pool(es,6,e=>{const ty=e.status&&e.status.type;
+      if(ty==='inprogress'||fids.has('s'+e.homeTeam.id)||fids.has('s'+e.awayTeam.id))return sInc(e);
+      if(ty==='finished'){try{const c=localStorage.getItem('inc:'+e.id);return c?JSON.parse(c):null}catch(x){}}return null}):[];
+    return {leagues:[{name}],events:es.map((e,i)=>sEvent(e,incs[i]))};
+  }
+  if(kind==='standings'||kind==='teams'){
+    const sid=await sSeason(ut);const r=await sget(`unique-tournament/${ut}/season/${sid}/standings/total`,Math.min(ttl,300000));
+    const groups=(r&&r.standings)||[];
+    if(kind==='teams'){const ts=[],seen=new Set();groups.forEach(g=>(g.rows||[]).forEach(x=>{if(!seen.has(x.team.id)){seen.add(x.team.id);ts.push({team:sTeam(x.team)})}}));
+      if(!ts.length){(await sofaSeason(code)).forEach(e=>[e.homeTeam,e.awayTeam].forEach(t=>{if(!seen.has(t.id)){seen.add(t.id);ts.push({team:sTeam(t)})}}))}
+      return {sports:[{leagues:[{teams:ts}]}]}}
+    const sv=(n,v)=>({name:n,value:v,displayValue:String(v)});
+    return {children:groups.map(g=>({name:g.name||name,standings:{entries:(g.rows||[]).map(x=>({team:sTeam(x.team),
+      note:x.promotion?{description:x.promotion.text,color:sZone(x.promotion.text)}:undefined,
+      stats:[sv('rank',x.position),sv('gamesPlayed',x.matches),sv('wins',x.wins),sv('ties',x.draws),sv('losses',x.losses),sv('pointsFor',x.scoresFor),sv('pointsAgainst',x.scoresAgainst),sv('pointDifferential',x.scoresFor-x.scoresAgainst),sv('points',x.points)]}))}}))};
+  }
+  throw new Error('not in feed');
+}
+/* every game of the season so far plus the next few weeks, a page at a time */
+async function sofaSeason(code){
+  const ut=utOf(code),sid=await sSeason(ut),out=new Map();
+  for(let p=0;p<12;p++){const r=await sget(`unique-tournament/${ut}/season/${sid}/events/last/${p}`,p?1800000:120000).catch(()=>null);if(!r||!r.events)break;r.events.forEach(e=>out.set(e.id,e));if(!r.hasNextPage)break}
+  for(let p=0;p<3;p++){const r=await sget(`unique-tournament/${ut}/season/${sid}/events/next/${p}`,600000).catch(()=>null);if(!r||!r.events)break;r.events.forEach(e=>out.set(e.id,e));if(!r.hasNextPage)break}
+  return [...out.values()];
+}
+async function nlSeason(code){
+  const evs=await sofaSeason(code);const fids=favIds();
+  const mineIdx=evs.map((e,i)=>fids.has('s'+e.homeTeam.id)||fids.has('s'+e.awayTeam.id)?i:-1).filter(i=>i>=0);
+  const incs=await pool(mineIdx,4,i=>sInc(evs[i]));const incBy=new Map(mineIdx.map((i,k)=>[i,incs[k]]));
+  const ms=evs.map((e,i)=>norm(sEvent(e,incBy.get(i)),code));
+  const today=await dayEvents(code,new Date()).catch(()=>[]);const tm=new Map(today.map(m=>[m.id,m]));
+  return ms.map(m=>tm.get(m.id)||m).concat(today.filter(m=>!ms.some(x=>x.id===m.id)));
+}
+/* find any other English non-league competitions the feed has, for next time the app opens */
+function sofaDiscover(){
+  try{if(Date.now()-(+localStorage.getItem('nlExtraT')||0)<3*864e5)return}catch(e){return}
+  sget('category/252/unique-tournaments',864e5).then(r=>{
+    const known=new Set(GROUPS.filter(g=>g[0]!=='More non-league').flatMap(g=>g[2].map(x=>x[0])));const out=[];
+    ((r&&r.groups)||[]).forEach(g=>(g.uniqueTournaments||[]).forEach(t=>{const c='nl.'+t.id;
+      if(known.has(c)||out.some(x=>x[0]===c))return;
+      if(/women|ladies|girls|u\s?\d\d|under|youth|academy|reserve|veteran|sunday|content|creator|futsal|walking|friendly|charity/i.test(t.name))return;
+      if(!/league|division|premier|trophy|vase|combination|counties|alliance|senior/i.test(t.name))return;
+      out.push([c,t.name.replace(/ Football League/,' League').replace(/, /,' ')])}));
+    out.sort((a,b)=>a[1].localeCompare(b[1]));
+    try{localStorage.setItem('nlExtra',JSON.stringify(out));localStorage.setItem('nlExtraT',String(Date.now()))}catch(e){}
+  }).catch(()=>{});
+}
+setTimeout(sofaDiscover,8000);
 async function pool(items,n,fn){const out=new Array(items.length);let i=0;
   await Promise.all(Array.from({length:Math.min(n,items.length)},async()=>{while(i<items.length){const k=i++;try{out[k]=await fn(items[k])}catch(e){out[k]=null}}}));return out}
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -384,7 +518,6 @@ async function fillBoard(){
   if(liveDay===0&&!liveOnly)html+=`<div class="note">${liveN?`<b style="color:var(--sig)">${liveN} in play</b> · `:''}${all.length} matches today across ${blocks.length} competitions · ${dayLong(d)}</div>`;
   blocks.forEach(({l,ms})=>{const ln=ms.filter(m=>m.state==='in').length;
     html+=`<section class="lg"><div class="lgh"><span class="cc">${l.cc}</span><h3>${esc(l.name)}</h3><span class="n">${ln?`<span style="color:var(--sig)">${ln} LIVE</span>`:ms.length}</span></div>${ms.map(m=>rowHTML(m,fids)).join('')}</section>`});
-  if(blocks.some(b=>b.l.code==='eng.5'))html+=`<div class="note">National League North &amp; South aren't in the free scores feed — check <b>Streams</b> for non-league games being shown live on YouTube.</div>`;
   if(liveDay===0&&!LOCK)html='<button class="vpbtn" onclick="openVidi()"><span>▶ Vidiprinter mode</span><span>goals typed out live</span></button>'+html;
   const nv=all.map(m=>nerves(m,fids)).filter(Boolean);if(nv.length)html=nv.slice(0,2).map(nerveHTML).join('')+html;
   board.innerHTML=html;
@@ -395,6 +528,9 @@ async function fillBoard(){
 /* ---------- match sheet ---------- */
 function openMatch(key){
   const m=MATCHES.get(key);if(!m)return;
+  if(m.code.startsWith('nl.')&&m.state!=='pre'&&!m.details.length&&!m._inc){m._inc=1;
+    sInc({id:+String(m.id).slice(1),status:{type:m.state==='in'?'inprogress':'finished'},homeScore:{current:m.home.score},awayScore:{current:m.away.score}})
+      .then(v=>{if(v&&v.length){m.details=sDetails(v,m.home.id,m.away.id);if(!$('#sheetWrap').classList.contains('hidden'))openMatch(key)}})}
   const fids=favIds();
   const evs=m.details.filter(d=>d.scoringPlay||d.yellowCard||d.redCard).map(d=>{
     const who=(d.athletesInvolved&&d.athletesInvolved[0]&&d.athletesInvolved[0].displayName)||'';
@@ -454,6 +590,8 @@ async function dayEvents(code,d){
   return ms;
 }
 async function daysEvents(code,from,to){
+  if(code.startsWith('nl.')){const a=new Date(from);a.setHours(0,0,0,0);const b=new Date(to);b.setHours(23,59,59,999);
+    const ms=(await season(code)).filter(m=>m.date>=a&&m.date<=b);ms.forEach(m=>MATCHES.set(m.code+'|'+m.id,m));return ms}
   const days=[];for(let d=new Date(from);d<=to;d=addDays(d,1))days.push(new Date(d));
   const res=await pool(days,12,d=>dayEvents(code,d));
   const seen=new Set(),out=[];
@@ -463,6 +601,7 @@ async function daysEvents(code,from,to){
 const seasonCache=new Map();
 async function season(code){
   const c=seasonCache.get(code);if(c&&Date.now()-c.t<120000)return c.v;
+  if(code.startsWith('nl.')){const v=await nlSeason(code);v.forEach(m=>MATCHES.set(m.code+'|'+m.id,m));seasonCache.set(code,{t:Date.now(),v});return v}
   const sb=await api(`${ESPN}${code}/scoreboard`,600000);
   const lgd=sb.leagues&&sb.leagues[0];
   const end=new Date();
@@ -489,6 +628,8 @@ const ZONES={
  'eng.3':[[1,2,'promo'],[3,6,'po'],[21,24,'rel']],
  'eng.4':[[1,3,'promo'],[4,7,'po'],[23,24,'rel']],
  'eng.5':[[1,1,'promo'],[2,7,'po'],[21,24,'rel']],
+ 'nl.176':[[1,1,'promo'],[2,7,'po'],[21,24,'rel']],
+ 'nl.174':[[1,1,'promo'],[2,7,'po'],[21,24,'rel']],
  'sco.1':[[1,1,'champ'],[11,11,'rpo'],[12,12,'rel']],
  'sco.2':[[1,1,'promo'],[2,4,'po'],[9,9,'rpo'],[10,10,'rel']],
  'sco.3':[[1,1,'promo'],[2,4,'po'],[9,9,'rpo'],[10,10,'rel']],
