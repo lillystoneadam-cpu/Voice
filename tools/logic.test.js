@@ -1,0 +1,14 @@
+const { Logic: L } = require('../app/src/main/assets/logic.js'); const demo = require('./demo.js'); let bad = 0;
+const ok = (w, b, x) => { console.log((b ? 'ok    ' : 'FAIL  ') + w + (b ? '' : '  -> ' + JSON.stringify(x))); if (!b) bad++; };
+const D = Date.UTC(2026, 11, 20, 23, 0);
+let n = demo.night(D, { hours: 8 }), j = L.judge(n, {}, []); ok('a quiet eight hours scores well', j.score >= 90 && j.slept > 440, [j.score, j.slept, j.why]);
+n = demo.night(D, { hours: 8, up: [180, 181, 182, 300], partner: [[60, 150]] }); j = L.judge(n, {}, []); ok('two trips up are two wakings', j.wakes.length === 2, j.wakes); ok('partner snoring is measured', Math.abs(j.snore.partner - 90) < 3, j.snore); ok('and it costs', j.score < 88, j.score);
+n = demo.night(D, { hours: 5 }); j = L.judge(n, {}, []); ok('five hours: hours come first', j.why[0].key === 'short' && j.score < 80, j.why);
+n = demo.night(D, { hours: 8, fidget: 45 }); j = L.judge(n, {}, []); ok('45 fidgety minutes means slow to settle', j.settle >= 38 && j.settle <= 48, j.settle);
+n = demo.night(D, { hours: 8, tail: 25 }); j = L.judge(n, {}, []); ok('lying in on the phone isn’t sleep', L.M && j.awake < n.end - 20 * 60000, [L.clock(j.awake), L.clock(n.end)]);
+n = demo.night(D, { hours: .5 }); j = L.judge(n, {}, []); ok('half an hour gets no score', j.score === null, j.score);
+n = { id: '1', start: D, end: D + 1000, m: [], e: [], ctx: {} }; j = L.judge(n, {}, []); ok('an empty night doesn’t crash', j.score === null && isFinite(j.slept), j);
+const log = []; for (let i = 0; i < 14; i++) log.push({ id: String(i), sum: { start: D - i * 864e5, score: i % 2 ? 80 + i % 3 : 62 + i % 4, tags: i % 2 ? [] : ['Alcohol'], snore: {}, bed: 300 } });
+let p = L.patterns(log); ok('spots what goes with bad nights', p.length === 1 && p[0].name === 'Alcohol' && p[0].d < -10 && p[0].sure, p); ok('says nothing from two nights', !L.patterns(log.slice(0, 4)).length, 0);
+ok('bedtimes compare across midnight', L.evening(new Date(2026, 1, 1, 0, 30)) - L.evening(new Date(2026, 1, 1, 23, 30)) === 60, 0);
+process.exit(bad ? 1 : 0);

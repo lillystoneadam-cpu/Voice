@@ -1,0 +1,40 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test the listening engine
+        run: |
+          mkdir -p /tmp/t && javac -d /tmp/t app/src/main/java/uk/lillystone/redeye/Engine.java tools/EngineTest.java
+          java -cp /tmp/t uk.lillystone.redeye.EngineTest
+          node tools/logic.test.js
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - run: gradle assembleDebug
+      - run: cp app/build/outputs/apk/debug/app-debug.apk RedEye.apk
+      - name: Prove the app cannot reach the internet
+        run: |
+          A=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)/aapt2
+          $A dump permissions RedEye.apk
+          if $A dump permissions RedEye.apk | grep -q android.permission.INTERNET; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RedEye-apk
+          path: RedEye.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: redeye-${{ github.run_number }}
+          name: Red Eye build ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          files: RedEye.apk

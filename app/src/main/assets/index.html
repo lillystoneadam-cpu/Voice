@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Red Eye</title>
+<style>
+:root{--desk:#AEB8AE;--rail:#8D998E;--strip:#F4EDD8;--rule:#CFC6AC;--ink:#1B1A17;--soft:#5C584C;--red:#B92D1A;--you:#23508F;--partner:#A8560A;--pet:#47691F;--none:#75705F;--lamp:#E0432B;--dim:#A33A2A;--deep:#3A1510}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000}
+body{font-family:"sans-serif-condensed","Roboto Condensed",Roboto,sans-serif;font-stretch:75%;font-size:17px;line-height:1.35;color:var(--ink);overflow:hidden}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}button{background:none;border:0;padding:0;text-align:inherit}
+#app{height:100%;display:flex;flex-direction:column}
+main{flex:1;overflow-y:auto;overflow-x:hidden;padding:18px 14px 28px}
+nav{display:flex;border-top:1px solid;flex:none}nav button{flex:1;text-align:center;padding:14px 0 16px;font-size:16px}nav button.on{font-weight:700;box-shadow:inset 0 3px 0 currentColor}
+.day{background:var(--desk)}.day nav{border-color:var(--rail);background:var(--desk);color:var(--ink)}
+.night{background:#000;color:var(--lamp)}.night nav{border-color:var(--deep);color:var(--dim)}.night nav .on{color:var(--lamp)}
+h1,h2,p{margin:0}h1{font-size:40px;line-height:1.02;font-weight:700;letter-spacing:-.01em}h2{font-size:19px;font-weight:700;margin:28px 0 8px}
+.lede{font-size:20px;line-height:1.3;margin-top:6px}.small{font-size:15px;color:var(--soft)}
+/* tonight */
+.night .small{color:var(--dim)}.night h1{font-weight:400;font-size:44px}
+.row{display:flex;gap:12px;align-items:center;width:100%;padding:12px 0;border-bottom:1px solid var(--deep);min-height:52px}.row b{font-weight:700;display:block}.row span{color:var(--dim);font-size:15px;display:block}.row em{font-style:normal;margin-left:auto;flex:none;font-weight:700;padding-left:10px}.row em.fix{border:1px solid var(--lamp);padding:7px 14px;border-radius:3px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{border:1px solid var(--deep);color:var(--dim);padding:9px 13px;border-radius:3px;min-height:44px}.chips .on{background:var(--lamp);border-color:var(--lamp);color:#000;font-weight:700}
+.go{display:block;width:100%;background:var(--lamp);color:#000;font-size:30px;font-weight:700;text-align:center;padding:22px;border-radius:4px;margin:22px 0 10px}.go:active{background:var(--dim)}
+.night input{background:#000;border:0;border-bottom:2px solid var(--dim);width:100%;padding:10px 0;font-size:22px;color:var(--lamp);outline:0;border-radius:0}.night label{display:block;margin-top:16px;color:var(--dim)}
+.warn{border-left:9px solid var(--lamp);padding:8px 0 8px 12px;margin:14px 0}
+#clock{position:fixed;inset:0;background:#000;color:#8E2418;display:none;z-index:9;overflow:hidden}#clock.on{display:block}
+#face{position:absolute;left:24px;top:24%;transition:transform 3s}#hhmm{font-size:128px;line-height:.9;letter-spacing:-.03em;font-variant-numeric:tabular-nums}#sub{font-size:17px;margin-top:16px;color:#6E1D13}
+#lvl{height:2px;background:#6E1D13;width:0;margin-top:14px;transition:width .5s linear}
+#up{position:absolute;left:24px;right:24px;bottom:36px;border:1px solid #6E1D13;border-radius:4px;padding:24px;text-align:center;font-size:22px;overflow:hidden;opacity:0;pointer-events:none;transition:opacity .3s}#up.on{opacity:1;pointer-events:auto}#up i{position:absolute;inset:0;background:#6E1D13;transform-origin:left;transform:scaleX(0)}#up.press i{transform:scaleX(1);transition:transform 1s linear}#up span{position:relative}
+/* strips */
+.strip{display:flex;width:100%;background:var(--strip);margin-bottom:5px;box-shadow:0 1px 0 rgba(0,0,0,.35);min-height:62px}
+.hold{width:13px;flex:none;background:var(--h,var(--none))}.cell{padding:7px 10px;border-left:1px solid var(--rule);display:flex;flex-direction:column;justify-content:center;font-variant-numeric:tabular-nums}.cell:nth-child(2){border-left:0}.cell small{font-size:14px;color:var(--soft);line-height:1.2}.cell b{font-size:20px;line-height:1.15;white-space:nowrap}.cell.w{flex:1;min-width:0}.cell.s{width:64px;align-items:center}.cell.s b{font-size:30px}
+.card{background:var(--strip);padding:14px;box-shadow:0 1px 0 rgba(0,0,0,.35)}
+.top{display:flex;gap:16px;align-items:flex-start;margin-top:18px}.top>div:first-child{flex:1}.score{font-size:76px;line-height:.82;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.04em;text-align:right}.score small{display:block;font-size:14px;letter-spacing:0;font-weight:400;line-height:1.2;margin-top:8px;color:var(--ink)}
+.why{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--rule)}.why:first-child{border:0;padding-top:0}.why:last-child{padding-bottom:0}.why .n{width:46px;flex:none;font-size:27px;font-weight:700;line-height:1;color:var(--red);font-variant-numeric:tabular-nums}.why b{display:block;font-size:18px;line-height:1.2}
+svg{display:block;width:100%;height:auto;overflow:visible}svg text{font-size:12.5px;fill:var(--soft)}
+.clip{background:var(--strip);margin-bottom:5px;display:flex;box-shadow:0 1px 0 rgba(0,0,0,.35)}.clip .in{flex:1;padding:10px 12px;min-width:0}.clip .hd{display:flex;align-items:center;gap:12px}.play{width:48px;height:48px;border:2px solid var(--ink);border-radius:50%;flex:none;display:grid;place-items:center}.play svg{width:18px;height:18px}.clip.on .play{background:var(--ink)}.clip.on .play svg{fill:var(--strip)}
+.bars{display:flex;align-items:center;height:34px;gap:1px;flex:1;min-width:0}.bars i{flex:1;background:var(--h,var(--none));min-height:2px}
+.who{display:flex;margin-top:10px;border:1px solid var(--ink);border-radius:3px}.who button{flex:1;text-align:center;padding:10px 2px;border-left:1px solid var(--ink);min-height:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.who button:first-child{border:0}.who .on{background:var(--h);color:#fff;font-weight:700}.who .g{box-shadow:inset 0 -5px 0 var(--h)}
+.acts{display:flex;gap:20px;margin-top:4px}.acts button,.link{text-decoration:underline;text-underline-offset:3px;padding:10px 0;font-size:16px}
+.feel{display:flex;border:1px solid var(--ink);border-radius:3px;background:var(--strip)}.feel button{flex:1;text-align:center;padding:14px 0;border-left:1px solid var(--ink)}.feel button:first-child{border:0}.feel .on{background:var(--ink);color:var(--strip);font-weight:700}
+.day .chips button{border-color:var(--ink);color:var(--ink);background:var(--strip)}.day .chips .on{background:var(--ink);color:var(--strip)}
+.set{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid var(--rule);width:100%;min-height:54px}.set:first-child{border:0}.set span{flex:1}.set b{display:block}.set em{font-style:normal;font-weight:700;flex:none}.set input{width:130px;background:none;border:0;border-bottom:2px solid var(--ink);padding:6px 0;font-weight:700;outline:0;text-align:right;border-radius:0}.sw{width:52px;height:30px;border:2px solid var(--ink);border-radius:3px;position:relative;flex:none}.sw i{position:absolute;width:22px;height:22px;top:2px;left:2px;background:var(--ink)}.on>.sw{background:var(--you)}.on>.sw i{left:24px;background:var(--strip)}
+.step{display:flex;align-items:center;gap:4px;flex:none}.step button{width:44px;height:44px;text-align:center;font-size:24px;border:1px solid var(--ink);border-radius:3px}.step b{width:52px;text-align:center}
+#toast{position:fixed;left:14px;right:14px;bottom:80px;background:var(--ink);color:var(--strip);padding:13px 16px;border-radius:3px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:10}#toast.on{opacity:1}
+button:focus-visible,input:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}#up.press i{transition:transform 1s linear!important}}
+</style></head>
+<body><div id="app" class="night"><main id="main"></main><nav id="nav"></nav></div>
+<div id="clock"><div id="face"><div id="hhmm"></div><div id="sub"></div><div id="lvl"></div></div><button id="up"><i></i><span>Hold to end the night</span></button></div><div id="toast" role="status"></div>
+<script src="logic.js"></script>
+<script>
+const L=Logic,$=q=>document.querySelector(q),P=()=>window.Phone,esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),js=s=>{try{return JSON.parse(s)}catch(e){return null}};
+let S={ok:{},sensors:{}},prefs={},tab='tonight',log=[],cur=null,J=null,tags=[],all=false,playing=null,wasLive=false,waiting=false;
+const TAGS=['Coffee after 2pm','Alcohol','Late meal','Stressed','Exercise','Event day','DJing','Pet on the bed','Partner away'];
+const names=()=>Object.assign({you:'You',partner:'Partner',pet:'Pet'},prefs.names),KIND={snore:'Snoring',voice:'Talking',cough:'Cough',pet:'Animal noise',thud:'Thud',move:'Rustling',noise:'Noise'},COL={you:'var(--you)',partner:'var(--partner)',pet:'var(--pet)'};
+const holder=s=>s==null?'var(--none)':s>=70?'var(--you)':s>=50?'#D9A514':'var(--red)';
+const date=(t,o)=>new Date(t-6*36e5).toLocaleDateString('en-GB',o||{weekday:'short',day:'numeric',month:'short'});
+function savePrefs(){P().setPrefs(JSON.stringify(prefs))}
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2800)}
+function loadLog(){log=js(P().nights())||[];log.forEach(x=>{if(S.live&&x.id===S.live.id)return;if(!x.sum||x.sum.v!==1)work(x.id)})}
+function work(id){let n=js(P().night(id));if(!n)return null;if(!n.end)n=js(P().mend(id));const j=L.judge(n,prefs,log),b=L.brief(n,j);P().sum(id,JSON.stringify(b));const x=log.find(q=>q.id===id);if(x)x.sum=b;return{n,j}}
+const done=()=>log.filter(x=>x.sum);
+function refresh(){S=js(P().state())||S;prefs=js(P().prefs())||{};const lv=!!S.live;
+  if(lv!==wasLive){wasLive=lv;$('#clock').classList.toggle('on',lv);P().clock(lv);if(lv){$('#toast').classList.remove('on');tick();peek()}else waiting=true}
+  if(waiting&&!S.live&&!S.ending){waiting=false;loadLog();const f=done()[0];if(f&&Date.now()-f.sum.end<12e4){cur=f.id;if(S.ok.health&&f.sum.score!=null)P().health(f.id,String(f.sum.asleep),String(f.sum.awake));go('morning');return}}
+  if(!lv)draw(true)}
+function autoStart(){if(!S.live&&P().wantsStart()&&prefs.set)start()}
+function go(t){if(playing)stop();tab=t;all=false;draw();$('#main').scrollTop=0}
+function back(){if(S.live)return false;if(tab==='morning'&&cur&&done()[0]&&cur!==done()[0].id){cur=null;go('log');return true}if(tab!=='tonight'){go('tonight');return true}return false}
+function draw(keep){const y=$('#main').scrollTop,dark=tab==='tonight';$('#app').className=dark?'night':'day';P().day(!dark);
+  if(keep&&document.activeElement&&document.activeElement.tagName==='INPUT')return;
+  $('#nav').innerHTML=[['tonight','Tonight'],['morning','Last night'],['log','Nights'],['setup','Set up']].map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="cur=null;go('${k}')">${n}</button>`).join('');
+  $('#main').innerHTML=({tonight,morning,log:logPage,setup})[tab]();if(keep)$('#main').scrollTop=y;waves()}
+
+/* tonight */
+function tonight(){
+  if(!prefs.set)return `<h1>Red Eye</h1><p class="lede">It listens from the bedside table and tells you in the morning what wrecked your sleep, and whose fault it was.</p>
+    <label>Your name<input id="n1" autocomplete="off" maxlength="12"></label><label>Your partner<input id="n2" autocomplete="off" maxlength="12"></label><label>Your pet<input id="n3" autocomplete="off" maxlength="12"></label>
+    <button class="go" onclick="first()">Save</button><p class="small">The app has no internet access at all, so it can’t send your recordings anywhere. It will be recording your partner too, so tell them first.</p>`;
+  const r=(a,b,c,k)=>`<${k?'button':'div'} class="row" ${k?`onclick="P().ask('${k}')"`:''}><div><b>${a}</b><span>${b}</span></div>${c}</${k?'button':'div'}>`,fix='<em class="fix">Allow</em>',ok=S.ok;
+  let h=`<h1>${esc(names().you)==='You'?'Ready when you are.':'Ready when you are, '+esc(names().you)+'.'}</h1>`;
+  if(S.problem)h+=`<div class="warn">${esc(S.problem)}</div>`;
+  h+=`<button class="go" onclick="start()">Lights out</button><p class="small">Face up on the bedside table, same spot and same way round each night. That’s how it learns who’s who.</p><h2>Today had</h2><div class="chips">${chips(tags,'tagT')}</div><h2>Before you go</h2>`;
+  if(!ok.mic)h+=r('Microphone','Needed to hear anything',fix,'mic');
+  h+=r(S.charging?'Charging':'Not on charge',S.charging?'Battery at '+S.battery+'%':'Battery at '+S.battery+'%. Plug in, or the clock will switch off',S.charging?'<em>OK</em>':'');
+  h+=r(S.alarm?'Alarm at '+L.clock(S.alarm):'No alarm set',S.alarm?new Date(S.alarm).toLocaleDateString('en-GB',{weekday:'long'}):'Tap to set one in your clock app','',S.alarm?'':'alarm');
+  if(!ok.battery)h+=r('Run all night','Stops Samsung closing the app while you sleep',fix,'battery');
+  if(prefs.dnd!==false)h+=ok.dnd?r('Do Not Disturb','Goes on at lights out, off when you’re up','<em>OK</em>'):r('Do Not Disturb','Keeps goal alerts and messages quiet overnight',fix,'dnd');
+  if(!ok.notif)h+=r('Notification','Shows it’s recording, with an “I’m up” button',fix,'notif');
+  return h}
+function first(){prefs.names={};[['n1','you'],['n2','partner'],['n3','pet']].forEach(([i,k])=>{const v=$('#'+i).value.trim();if(v)prefs.names[k]=v});prefs.set=true;document.activeElement&&document.activeElement.blur();savePrefs();draw();if(!S.ok.mic)P().ask('mic')}
+const tagList=()=>prefs.tags||TAGS,chips=(on,f)=>tagList().map((t,i)=>`<button class="${on.includes(t)?'on':''}" aria-pressed="${on.includes(t)}" onclick="${f}(${i})">${esc(t)}</button>`).join('');
+function tagT(i){const t=tagList()[i];tags=tags.includes(t)?tags.filter(x=>x!==t):tags.concat(t);draw(true)}
+function start(){const r=P().start(JSON.stringify({tags}));if(r==='ok'){tags=[];P().buzz();setTimeout(refresh,600)}else if(r==='mic')toast('Allow the microphone, then press Lights out again.');else toast('That didn’t start. Try once more.')}
+
+/* the bedside clock */
+let hideT,holdT;
+function tick(){if(!S.live)return;const d=new Date();$('#hhmm').textContent=L.clock(d);const m=d.getMinutes();$('#face').style.transform=`translate(${m%7*3}px,${m%11*14-70}px)`;$('#sub').textContent='Listening since '+L.clock(S.live.start)+(S.live.heard?' · '+L.plural(S.live.heard,'sound'):'');$('#lvl').style.width=Math.min(300,S.live.over*8)+'px'}
+function peek(){const u=$('#up');u.classList.add('on');clearTimeout(hideT);hideT=setTimeout(()=>u.classList.remove('on'),8000)}
+$('#clock').addEventListener('pointerdown',e=>{P().touched();peek()});
+$('#up').addEventListener('pointerdown',()=>{$('#up').classList.add('press');holdT=setTimeout(()=>{P().buzz();$('#up').classList.remove('press');P().stop();toast('Working out how that went.')},1000)});
+['pointerup','pointercancel','pointerleave'].forEach(k=>$('#up').addEventListener(k,()=>{clearTimeout(holdT);$('#up').classList.remove('press')}));
+setInterval(()=>{if(document.hidden)return;if(S.live||waiting||S.ending){S=js(P().state())||S;if(!S.live||waiting)refresh();else tick()}},1000);
+
+/* a night */
+function morning(){
+  const list=done();if(!list.length)return `<h1>No nights yet.</h1><p class="lede">Press Lights out tonight and this page fills itself in by morning.</p>`;
+  if(!cur||!list.some(x=>x.id===cur))cur=list[0].id;const w=work(cur);if(!w)return '<h1>That night’s file is missing.</h1>';const n=w.n,j=w.j;J=w;
+  const clips=j.ev.filter(e=>e.clip),loud=clips.slice().sort((a,b)=>(b.type==='snore')-(a.type==='snore')||b.peak-a.peak).slice(0,6).map(e=>e.id),show=all?clips:clips.filter(e=>loud.includes(e.id)),need=clips.filter(e=>e.type==='snore'&&!e.who).length;
+  let h=`<div class="strip" style="--h:${holder(j.score)}"><div class="hold"></div><div class="cell w"><small>Night of</small><b>${date(n.start)}</b></div><div class="cell"><small>Out</small><b>${L.clock(n.start)}</b></div><div class="cell"><small>Asleep</small><b>${L.clock(j.asleep)}</b></div><div class="cell"><small>Awake</small><b>${L.clock(j.awake)}</b></div></div>
+  <div class="top"><div><h1>${j.word}</h1><p class="lede">${esc(j.line)}</p><p class="small" style="margin-top:6px;color:var(--ink)">About ${L.dur(j.slept)} asleep${n.cut?'. The recording was cut short.':''}</p></div>${j.score==null?'':`<div class="score">${j.score}<small>out of 100</small></div>`}</div>
+  <h2>The night on paper</h2><div class="card" style="padding:12px 10px 8px">${trace(n,j)}</div>`;
+  if(j.why.length)h+=`<h2>What it cost you</h2><div class="card">${j.why.map(x=>`<div class="why"><div class="n">−${x.cost}</div><div><b>${esc(x.title)}</b>${esc(x.text)}</div></div>`).join('')}</div>`;
+  if(j.pauses.length>=5)h+=`<h2>Gaps in the snoring</h2><div class="card">${j.pauses.length} silences of 10 seconds or more in the middle of steady snoring, the longest ${Math.round(Math.max(...j.pauses.map(p=>p.ms))/1000)} seconds. A phone can’t diagnose anything, and someone turning over can look the same. If it keeps happening, or there’s gasping or daytime sleepiness, it’s worth telling a GP.</div>`;
+  if(j.also.length)h+=`<h2>Also that night</h2><div class="card">${j.also.map(x=>`<p style="margin:3px 0">${esc(x)}</p>`).join('')}</div>`;
+  if(clips.length){h+=`<h2>Recordings</h2><p style="margin-bottom:10px">${need?`Tell me who’s snoring in ${need===1?'one of these':'a few of these'} and I’ll name the rest.`:'Correct any I’ve got wrong. It learns from each one.'}</p>${show.map(clip).join('')}`;if(clips.length>show.length)h+=`<button class="link" onclick="all=true;draw(true)">Show all ${clips.length}</button>`}
+  h+=`<h2>How do you feel?</h2><div class="feel">${['Awful','Poor','OK','Good','Great'].map((t,i)=>`<button class="${n.feel===i+1?'on':''}" aria-pressed="${n.feel===i+1}" onclick="feel(${i+1})">${t}</button>`).join('')}</div><h2>The day before had</h2><div class="chips">${chips(j.tags,'tagN')}</div><button class="link" style="margin-top:22px;color:var(--red)" onclick="drop()">Delete this night</button>`;return h}
+function trace(n,j){const W=340,X=52,w=W-X-2,span=Math.max(1,j.end-n.start),x=t=>X+w*Math.max(0,Math.min(1,(t-n.start)/span)),nm=names(),T=t=>nm[t].length>7?nm[t].slice(0,6)+'…':nm[t];let g='',y=66;
+  g+=`<rect x="${X}" y="0" width="${x(j.asleep)-X}" height="ZZ" fill="#E3DAC0"/><rect x="${x(j.awake)}" y="0" width="${X+w-x(j.awake)}" height="ZZ" fill="#E3DAC0"/>`;
+  const hr=new Date(n.start);hr.setMinutes(0,0,0);let every=span>5*36e5?2:1;for(let t=+hr+36e5;t<j.end;t+=36e5){const e=new Date(t).getHours()%every===0;g+=`<line x1="${x(t)}" x2="${x(t)}" y1="0" y2="ZZ" stroke="#CFC6AC"/>`;if(e&&x(t)>X+12&&x(t)<W-12)g+=`<text x="${x(t)}" y="YY" text-anchor="middle">${L.clock(t).slice(0,2)}</text>`}
+  g+=`<text x="0" y="${60}">Stirring</text>`;const k=Math.max(1,Math.ceil(j.rows.length/160));let d='';for(let i=0;i<j.rows.length;i+=k){const s=Math.max(...j.rows.slice(i,i+k).map(r=>r.stir));d+=`<rect x="${x(j.rows[i].t-6e4)}" y="${(62-5.6*s-1.5).toFixed(1)}" width="${Math.max(1,w/j.rows.length*k-.4).toFixed(2)}" height="${(5.6*s+1.5).toFixed(1)}"/>`}g+=`<g fill="#1B1A17">${d}</g>`;
+  const lane=(label,items,c,f)=>{if(!items.length)return;y+=23;g+=`<line x1="${X}" x2="${W}" y1="${y}" y2="${y}" stroke="#CFC6AC"/><text x="0" y="${y+4}">${esc(label)}</text>`+items.map(e=>`<rect x="${x(e.t0)}" y="${y-7}" width="${Math.max(3,x(e.t1)-x(e.t0))}" height="14" fill="${c}" ${f?`onclick="find(${e.id})"`:''}/>`).join('')};
+  ['you','partner','pet'].forEach(p=>lane(T(p),j.ev.filter(e=>e.who===p&&e.type!=='move'),COL[p],1));lane('Snoring',j.ev.filter(e=>e.type==='snore'&&!e.who),'var(--none)',1);lane('Noise',j.ev.filter(e=>!e.who&&!['snore','move'].includes(e.type)),'#1B1A17',1);
+  const li=[];j.rows.forEach(r=>{if(!r.lit)return;const q=li[li.length-1];if(q&&r.t-q.t1<=6e4)q.t1=r.t;else li.push({t0:r.t-6e4,t1:r.t})});lane('Light',li,'#D9A514');lane('Up',j.wakes.map(q=>({t0:q.from,t1:q.to})),'var(--red)');
+  const H=y+14;return `<svg viewBox="0 0 ${W} ${H+18}" role="img" aria-label="Stirring, snoring, noise and light through the night">${g.replace(/ZZ/g,H).replace(/YY/g,H+15)}</svg>`}
+const PLAY='<svg viewBox="0 0 18 18"><path d="M4 1l13 8-13 8z"/></svg>',STOP='<svg viewBox="0 0 18 18"><path d="M3 3h12v12H3z"/></svg>';
+function clip(e){const nm=names(),on=playing===e.id,c=e.who?COL[e.who]||'var(--none)':'var(--none)';
+  return `<div class="clip ${on?'on':''}" id="c${e.id}" style="--h:${c}"><div class="hold"></div><div class="in"><div class="hd"><button class="play" aria-label="${on?'Stop':'Play'} ${KIND[e.type]} at ${L.clock(e.t0)}" onclick="play(${e.id})">${on?STOP:PLAY}</button><div style="flex:none"><b>${KIND[e.type]||'Noise'}</b><br><span class="small">${L.clock(e.t0)}${e.type==='snore'?', '+L.dur((e.t1-e.t0)/6e4):''}</span></div><div class="bars" data-w="${e.id}"></div></div>
+  <div class="who">${['you','partner','pet','other'].map(w=>`<button style="--h:${COL[w]||'var(--none)'}" class="${e.who===w?(e.set?'on':'g'):''}" aria-pressed="${e.who===w}" onclick="who(${e.id},'${w}')">${w==='other'?'Neither':esc(nm[w])}</button>`).join('')}</div>
+  <div class="acts"><button onclick="keep(${e.id},${!e.keep})">${e.keep?'Kept':'Keep'}</button><button onclick="out(${e.id})">Save to phone</button><button onclick="bin(${e.id})">Delete</button></div></div></div>`}
+const wc={};function waves(){document.querySelectorAll('.bars').forEach(b=>{const id=+b.dataset.w,k=cur+'/'+id,a=wc[k]||(wc[k]=js(P().wave(cur,id))||[]);b.innerHTML=a.map(v=>`<i style="height:${Math.max(4,v)}%"></i>`).join('')})}
+function play(id){if(playing===id){stop();draw(true);return}playing=id;P().play(cur,id);draw(true)}function stop(){playing=null;P().hush()}function played(){playing=null;if(tab==='morning')draw(true)}
+function find(id){const f=()=>document.getElementById('c'+id);if(!f()){all=true;draw(true)}const c=f();if(c){c.scrollIntoView({block:'center'});if(playing!==id)play(id)}else toast(KIND[J.j.ev.find(e=>e.id===id).type]+' at '+L.clock(J.j.ev.find(e=>e.id===id).t0)+', no recording kept')}
+function who(id,w){const e=J.n.e.find(q=>q.id===id),un=e.set&&e.who===w,before=J.n.e.filter(q=>q.who).length;P().buzz();const n=js(P().label(cur,id,un?'':w));draw(true);const more=n?n.e.filter(q=>q.who).length-before-1:0;if(!un)toast(more>0?'Got it. That named '+L.plural(more,'other sound')+' too.':'Got it. I’ll know it next time.')}
+function keep(id,on){P().keep(cur,id,on);draw(true);if(on)toast('Kept. It won’t be cleared out.')}
+function out(id){const e=J.n.e.find(q=>q.id===id);toast(P().export(cur,id,'Red Eye '+(KIND[e.type]||'Noise')+' '+date(e.t0,{day:'numeric',month:'short'})+' '+L.clock(e.t0).replace(':','.'))?'Saved in Music, in the Red Eye folder.':'That couldn’t be saved.')}
+function bin(id){if(playing===id)stop();P().dropClip(cur,id);draw(true);toast('Recording deleted.')}
+function feel(i){P().patch(cur,'feel',String(i));draw(true)}function tagN(i){const t=tagList()[i],a=J.j.tags;P().patch(cur,'tags',JSON.stringify(a.includes(t)?a.filter(x=>x!==t):a.concat(t)));draw(true)}
+let sureT=0;function sure(m){if(Date.now()-sureT<4000){sureT=0;return true}sureT=Date.now();toast(m);return false}
+function drop(){if(!sure('Tap again to delete this night for good.'))return;P().drop(cur);cur=null;loadLog();go('log');toast('Night deleted.')}
+
+/* the log */
+function logPage(){const l=done();if(!l.length)return '<h1>The strip bay’s empty.</h1><p class="lede">Each night lands here as its own strip.</p>';const p=L.patterns(l,prefs),sc=l.filter(x=>x.sum.score!=null);
+  let h='<h1>What goes with what</h1>';if(p.length)h+=`<div class="card" style="margin-top:14px">${p.slice(0,5).map(q=>`<div class="why"><div class="n" style="width:56px;color:${q.d<0?'var(--red)':'var(--you)'}">${q.d<0?'−':'+'}${Math.abs(q.d)}</div><div><b>${esc(q.name)}</b>${q.n} nights with, ${q.m} without. ${q.sure?'Looks solid.':'Early days, could be chance.'}</div></div>`).join('')}</div>`;
+  else h+=`<p class="lede">${sc.length<6?'Needs at least three nights with something and three without. You’ve done '+sc.length+'.':'Nothing stands out yet. Keep tapping what the day had.'}</p>`;
+  h+='<h2>Every night</h2>';let mo='';l.forEach(x=>{const s=x.sum,m=date(s.start,{month:'long',year:'numeric'});if(m!==mo){if(mo)h+=`<h2>${m}</h2>`;mo=m}h+=`<button class="strip" style="--h:${holder(s.score)}" onclick="cur='${x.id}';tab='morning';draw();$('#main').scrollTop=0"><div class="hold"></div><div class="cell" style="width:74px"><small>${date(s.start,{weekday:'short'})}</small><b>${date(s.start,{day:'numeric',month:'short'})}</b></div><div class="cell w"><small>${L.clock(s.start)} to ${L.clock(s.awake)}, ${L.dur(s.slept)}</small><span style="line-height:1.2">${esc(s.why.length?s.why[0]:s.score==null?'Too short to judge':'Nothing against it')}</span></div><div class="cell s"><b>${s.score==null?'–':s.score}</b></div></button>`});return h}
+
+/* set up */
+function setup(){const nm=prefs.names||{},ok=S.ok,sw=(k,d,a,b)=>{const v=prefs[k]===undefined?d:prefs[k];return `<button class="set ${v?'on':''}" role="switch" aria-checked="${v}" onclick="flip('${k}',${!v})"><span><b>${a}</b>${b}</span><div class="sw"><i></i></div></button>`},al=(k,a,b)=>`<button class="set" onclick="P().ask('${k}')"><span><b>${a}</b>${b}</span><em>${ok[k]?'On':'Allow'}</em></button>`;
+  return `<h1>Set up</h1><h2>Who’s in the room</h2><div class="card">${[['you','You'],['partner','Partner'],['pet','Pet']].map(([k,t])=>`<label class="set"><span><b>${t}</b></span><input maxlength="12" value="${esc(nm[k]||'')}" placeholder="Name" onchange="name1('${k}',this.value)"></label>`).join('')}</div>
+  <h2>Your nights</h2><div class="card"><div class="set"><span><b>Sleep you’re after</b></span><div class="step"><button aria-label="Less" onclick="goal(-.5)">−</button><b>${prefs.goal||7.5}h</b><button aria-label="More" onclick="goal(.5)">+</button></div></div>${sw('dnd',true,'Do Not Disturb','On at lights out, off when you’re up')}${sw('saveTalk',false,'Keep recordings of talking','Off: it notes the time but saves nothing it recognises as speech. Some may slip through as noise')}<div class="set"><span><b>Nights of recordings</b>Older ones go, unless you kept them</span><div class="step"><button aria-label="Fewer" onclick="nights(-7)">−</button><b>${prefs.keepNights||14}</b><button aria-label="More" onclick="nights(7)">+</button></div></div></div>
+  <h2>Things to tap about your day</h2><div class="chips">${tagList().map((t,i)=>`<button onclick="untag(${i})" aria-label="Remove ${esc(t)}">${esc(t)} ×</button>`).join('')}</div><div class="card" style="margin-top:8px"><label class="set"><span><b>Add one</b></span><input id="nt" maxlength="24" placeholder="Hot bath" onchange="tagAdd(this.value)"></label></div>
+  <h2>What it can use on this phone</h2><div class="card">${al('mic','Both microphones','Snoring, noises, and which side they came from')}${al('battery','Run all night','Stops Samsung closing it')}${al('dnd','Do Not Disturb','Lets it switch it on and off')}${al('usage','Screen time','Which app had you in the last hour before bed')}${S.sdk>=34?al('health','Health Connect','Sends your sleep to Samsung Health and reads your steps'):''}${[['light','Light sensor','Spots lights and early sun'],['pressure','Barometer','Spots weather coming in'],['accel','Motion sensor','Feels knocks on the bedside table']].map(([k,a,b])=>`<div class="set"><span><b>${a}</b>${b}</span><em>${S.sensors[k]?'On':'Not found'}</em></div>`).join('')}<div class="set"><span><b>Lights out button</b>Swipe down twice, tap the pencil and drag it in</span></div></div>
+  <h2>What it can’t tell you</h2><div class="card">Deep, light or dream sleep. That takes a watch or a lab, so it doesn’t guess. Asleep and awake times are worked out from noise, light and phone use. The snoring gaps aren’t a medical test.<button class="set" style="margin-top:12px;color:var(--red)" onclick="forget()"><span><b>Forget who’s who</b>It has learnt from ${L.plural(P().lessons(),'recording')}</span></button></div>`}
+function name1(k,v){prefs.names=Object.assign({},prefs.names);if(v.trim())prefs.names[k]=v.trim();else delete prefs.names[k];savePrefs()}function flip(k,v){prefs[k]=v;savePrefs();draw(true);if(k==='dnd'&&v&&!S.ok.dnd)P().ask('dnd')}
+function goal(d){prefs.goal=Math.max(5,Math.min(10,(prefs.goal||7.5)+d));savePrefs();draw(true)}function nights(d){prefs.keepNights=Math.max(7,Math.min(84,(prefs.keepNights||14)+d));savePrefs();draw(true)}
+function untag(i){prefs.tags=tagList().filter((t,j)=>j!==i);savePrefs();draw(true)}function tagAdd(v){v=v.trim();document.activeElement.blur();if(v&&!tagList().includes(v)){prefs.tags=tagList().concat(v);savePrefs()}draw(true)}
+function forget(){if(sure('Tap again to forget everyone’s sounds.')){P().forget();draw(true);toast('Forgotten.')}}
+function boot(){S=js(P().state())||S;prefs=js(P().prefs())||{};loadLog();const f=done()[0],h=new Date().getHours();if(f&&h>=4&&h<14&&Date.now()-f.sum.end<12*36e5)tab='morning';refresh();draw();setTimeout(autoStart,400)}
+if(window.Phone)boot();
+</script></body></html>

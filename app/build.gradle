@@ -1,0 +1,21 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'uk.lillystone.redeye'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'uk.lillystone.redeye'
+        minSdk 31
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        fixed { storeFile file('redeye.keystore'); storePassword 'redeye123'; keyAlias 'redeye'; keyPassword 'redeye123' }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.fixed }
+        release { minifyEnabled false; signingConfig signingConfigs.fixed }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
