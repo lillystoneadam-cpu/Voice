@@ -2,11 +2,13 @@
 
 Offline Android walking map for Cadair Idris and Dolgellau. The map, routes and places are built in. Tap any place for the quickest route over the mapped paths.
 
+While you follow a route, guidance keeps running with the screen off: it speaks, buzzes and shows the route on the lock screen.
+
 The internet is used only for the weather: MET Norway's forecast for the summit and Dolgellau. The phone's location is never sent.
 
 Pushing to this branch builds `CadairTrails.apk` and attaches it to a release.
 
 Routes were traced from OpenStreetMap and have not been checked on the ground. Carry a paper map and compass.
 
-Map data © OpenStreetMap contributors, SRTM. Map style © OpenTopoMap (CC-BY-SA 3.0). Heights from Terrain Tiles.
+Map data © OpenStreetMap contributors, SRTM. The map images in `app/src/main/assets/m` are adapted from OpenTopoMap and shared under CC-BY-SA 3.0. Lettering: DM Sans (SIL OFL, see `trail-font-licence.txt`). Heights from Terrain Tiles.
 Weather from MET Norway (CC BY 4.0).

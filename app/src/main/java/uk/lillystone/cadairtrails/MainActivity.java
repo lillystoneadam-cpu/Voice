@@ -13,6 +13,7 @@ import android.graphics.Color;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
@@ -38,11 +39,15 @@ import org.json.JSONObject;
  * The only thing fetched from the internet is the forecast for two fixed spots. The phone's position is never sent.
  */
 public class MainActivity extends Activity implements LocationListener {
-    private static final int ASK = 7;
+    private static final int ASK = 7, ASK_NOTICE = 8;
+    /** The screen now open, if any, so the guidance service can pass positions to it. */
+    static volatile MainActivity current;
     private static final String PAGE = "file:///android_asset/index.html";
     private WebView web;
     private LocationManager lm;
-    private boolean wanted, running;
+    private boolean wanted, running, visible;
+    private String pendingPlan;
+    private Location held;
     private final ExecutorService net = Executors.newSingleThreadExecutor();
     private static final String[][] SPOTS = {
         {"summit", "lat=52.6997&lon=-3.9087&altitude=893"},
@@ -51,7 +56,9 @@ public class MainActivity extends Activity implements LocationListener {
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        current = this;
         lm = getSystemService(LocationManager.class);
+        overLock(NavService.running);
         web = new WebView(this);
         web.setBackgroundColor(Color.rgb(0xDF, 0xE5, 0xE6));
         web.getSettings().setJavaScriptEnabled(true);
@@ -94,7 +101,7 @@ public class MainActivity extends Activity implements LocationListener {
                 c = (HttpURLConnection) new URL("https://api.met.no/weatherapi/locationforecast/2.0/compact?" + spot[1]).openConnection();
                 c.setConnectTimeout(12000);
                 c.setReadTimeout(12000);
-                c.setRequestProperty("User-Agent", "CadairTrails/1.1 github.com/lillystoneadam-cpu/Voice");
+                c.setRequestProperty("User-Agent", "CadairTrails/1.2 github.com/lillystoneadam-cpu/Voice");
                 String since = sp.getString(k + "Modified", null);
                 if (f.exists() && since != null) c.setRequestProperty("If-Modified-Since", since);
                 int code = c.getResponseCode();
@@ -134,8 +141,9 @@ public class MainActivity extends Activity implements LocationListener {
             return;
         }
         if (!fine) { wanted = false; js("window.__locErr&&__locErr(4)"); return; }
+        if (pendingPlan != null) { String p = pendingPlan; pendingPlan = null; guide(p); }
         if (!lm.isLocationEnabled()) js("window.__locErr&&__locErr(3)");
-        if (running) return;
+        if (running || NavService.running) return; // while guiding, positions come from the service
         try {
             for (String p : new String[]{LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER}) {
                 if (!lm.hasProvider(p)) continue;
@@ -149,6 +157,26 @@ public class MainActivity extends Activity implements LocationListener {
         } catch (SecurityException | IllegalArgumentException e) { js("window.__locErr&&__locErr(1)"); }
     }
 
+    /** Lets the route show on top of the lock screen. The phone itself stays locked. */
+    private void overLock(boolean on) { setShowWhenLocked(on && getSharedPreferences("walk", MODE_PRIVATE).getBoolean("lock", true)); }
+
+    private void guide(String plan) {
+        wanted = true;
+        if (!has(Manifest.permission.ACCESS_FINE_LOCATION)) { pendingPlan = plan; begin(); return; }
+        NavService.plan = plan;
+        try { startForegroundService(new Intent(this, NavService.class)); NavService.running = true; }
+        catch (RuntimeException e) { NavService.plan = null; return; }
+        end();
+        overLock(true);
+        if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS))
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, ASK_NOTICE);
+    }
+
+    /** Called by the service when guidance ends, for example from the lock screen Stop button. */
+    void navStopped() {
+        runOnUiThread(() -> { overLock(false); js("window.__navStopped&&__navStopped()"); if (wanted && visible) begin(); });
+    }
+
     private void end() { lm.removeUpdates(this); running = false; }
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] g) {
@@ -158,7 +186,9 @@ public class MainActivity extends Activity implements LocationListener {
         else { wanted = false; js("window.__locErr&&__locErr(1)"); }
     }
 
-    @Override public void onLocationChanged(Location l) {
+    @Override public void onLocationChanged(Location l) { fix(l); }
+    void fix(Location l) {
+        if (!visible) { held = l; return; }
         js(String.format(Locale.ROOT, "window.__fix&&__fix(%.7f,%.7f,%.1f,%s,%s,%d)", l.getLatitude(), l.getLongitude(),
             l.hasAccuracy() ? l.getAccuracy() : 100f,
             l.hasSpeed() ? String.format(Locale.ROOT, "%.2f", l.getSpeed()) : "null",
@@ -167,13 +197,26 @@ public class MainActivity extends Activity implements LocationListener {
     @Override public void onProviderDisabled(String p) { js("window.__locErr&&__locErr(3)"); }
     @Override public void onProviderEnabled(String p) { }
 
-    @Override protected void onResume() { super.onResume(); web.onResume(); if (wanted) begin(); }
-    @Override protected void onPause() { end(); web.onPause(); super.onPause(); }
-    @Override protected void onDestroy() { end(); net.shutdownNow(); web.destroy(); super.onDestroy(); }
+    @Override protected void onResume() {
+        super.onResume(); web.onResume(); visible = true;
+        if (held != null) { Location l = held; held = null; if (System.currentTimeMillis() - l.getTime() < 60000) fix(l); }
+        if (wanted) begin();
+    }
+    @Override protected void onPause() { visible = false; end(); web.onPause(); super.onPause(); }
+    @Override protected void onDestroy() { if (current == this) current = null; end(); net.shutdownNow(); web.destroy(); super.onDestroy(); }
 
     private class Bridge {
         @JavascriptInterface public void start() { runOnUiThread(() -> { wanted = true; begin(); }); }
         @JavascriptInterface public void stop() { runOnUiThread(() -> { wanted = false; end(); }); }
+        @JavascriptInterface public void nav(String plan) { runOnUiThread(() -> guide(plan)); }
+        @JavascriptInterface public void endNav() {
+            runOnUiThread(() -> { pendingPlan = null; NavService.plan = null; NavService.running = false; stopService(new Intent(MainActivity.this, NavService.class)); overLock(false); if (wanted && visible) begin(); });
+        }
+        @JavascriptInterface public boolean navOn() { return NavService.running; }
+        @JavascriptInterface public void opts(boolean voice, boolean wake, boolean lock) {
+            getSharedPreferences("walk", MODE_PRIVATE).edit().putBoolean("voice", voice).putBoolean("wake", wake).putBoolean("lock", lock).apply();
+            runOnUiThread(() -> overLock(NavService.running));
+        }
         @JavascriptInterface public void weather() { if (!net.isShutdown()) net.execute(MainActivity.this::weather); }
         @JavascriptInterface public void keepOn(boolean on) {
             runOnUiThread(() -> {

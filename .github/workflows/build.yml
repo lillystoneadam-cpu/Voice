@@ -17,6 +17,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
+      - name: Test the turn-by-turn guidance
+        run: |
+          mkdir -p /tmp/t && javac -d /tmp/t app/src/main/java/uk/lillystone/cadairtrails/Engine.java tools/EngineTest.java
+          java -cp /tmp/t uk.lillystone.cadairtrails.EngineTest
       - run: gradle assembleDebug
       - run: cp app/build/outputs/apk/debug/app-debug.apk CadairTrails.apk
       - name: Check signature and permissions
@@ -25,7 +29,7 @@ jobs:
           $B/apksigner verify --verbose CadairTrails.apk
           $B/aapt2 dump badging CadairTrails.apk | head -5
           $B/aapt2 dump permissions CadairTrails.apk | sed -n "s/^uses-permission: name='\(.*\)'/\1/p" | sort > got.txt
-          printf 'android.permission.%s\n' ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION INTERNET VIBRATE > want.txt
+          printf 'android.permission.%s\n' ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION FOREGROUND_SERVICE FOREGROUND_SERVICE_LOCATION INTERNET POST_NOTIFICATIONS TURN_SCREEN_ON VIBRATE WAKE_LOCK | sort > want.txt
           diff want.txt got.txt
       - uses: actions/upload-artifact@v4
         with:

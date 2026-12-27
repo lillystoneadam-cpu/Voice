@@ -2,9 +2,10 @@
     <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.DayNight">
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBar">false</item>
-        <item name="android:statusBarColor">#1D2F3A</item>
-        <item name="android:navigationBarColor">#1D2F3A</item>
+        <item name="android:statusBarColor">#14403A</item>
+        <item name="android:navigationBarColor">#14403A</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
     </style>
+    <color name="pine">#14403A</color>
 </resources>
