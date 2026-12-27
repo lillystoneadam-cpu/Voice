@@ -7,6 +7,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.location.Location;
@@ -18,15 +19,34 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONObject;
 
-/** Shows the built-in map and feeds it positions straight from the phone's own GPS. */
+/**
+ * Shows the built-in map and feeds it positions straight from the phone's own GPS.
+ * The only thing fetched from the internet is the forecast for two fixed spots. The phone's position is never sent.
+ */
 public class MainActivity extends Activity implements LocationListener {
     private static final int ASK = 7;
     private static final String PAGE = "file:///android_asset/index.html";
     private WebView web;
     private LocationManager lm;
     private boolean wanted, running;
+    private final ExecutorService net = Executors.newSingleThreadExecutor();
+    private static final String[][] SPOTS = {
+        {"summit", "lat=52.6997&lon=-3.9087&altitude=893"},
+        {"valley", "lat=52.7430&lon=-3.8855&altitude=20"}};
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     @Override protected void onCreate(Bundle b) {
@@ -37,6 +57,7 @@ public class MainActivity extends Activity implements LocationListener {
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.getSettings().setTextZoom(100);
+        web.getSettings().setBlockNetworkLoads(true);
         web.addJavascriptInterface(new Bridge(), "Phone");
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
@@ -57,7 +78,53 @@ public class MainActivity extends Activity implements LocationListener {
         web.evaluateJavascript("window.__back?__back():false", r -> { if (!"true".equals(r)) moveTaskToBack(true); });
     }
 
-    private void js(String s) { web.evaluateJavascript(s, null); }
+    private void js(String s) { if (!isDestroyed()) web.evaluateJavascript(s, null); }
+
+    /** Shows the saved forecast at once, then asks MET Norway for a newer one when the old one has expired. */
+    private void weather() {
+        SharedPreferences sp = getSharedPreferences("weather", MODE_PRIVATE);
+        for (String[] spot : SPOTS) {
+            String k = spot[0];
+            File f = new File(getFilesDir(), k + ".json");
+            if (f.exists()) try { show(k, new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8), sp.getLong(k + "At", 0)); }
+                catch (IOException ignored) { }
+            if (f.exists() && System.currentTimeMillis() < sp.getLong(k + "Expires", 0)) continue;
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL("https://api.met.no/weatherapi/locationforecast/2.0/compact?" + spot[1]).openConnection();
+                c.setConnectTimeout(12000);
+                c.setReadTimeout(12000);
+                c.setRequestProperty("User-Agent", "CadairTrails/1.1 github.com/lillystoneadam-cpu/Voice");
+                String since = sp.getString(k + "Modified", null);
+                if (f.exists() && since != null) c.setRequestProperty("If-Modified-Since", since);
+                int code = c.getResponseCode();
+                long now = System.currentTimeMillis();
+                if (code != 304) {
+                    if (code != 200 && code != 203) throw new IOException("HTTP " + code);
+                    String body = read(c.getInputStream());
+                    new JSONObject(body).getJSONObject("properties").getJSONArray("timeseries").getJSONObject(0);
+                    try (FileOutputStream o = new FileOutputStream(f)) { o.write(body.getBytes(StandardCharsets.UTF_8)); }
+                }
+                sp.edit().putLong(k + "At", now).putLong(k + "Expires", Math.max(now + 600000, c.getHeaderFieldDate("Expires", 0)))
+                    .putString(k + "Modified", c.getHeaderField("Last-Modified") != null ? c.getHeaderField("Last-Modified") : since).commit();
+                show(k, new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8), now);
+            } catch (Exception e) {
+                runOnUiThread(() -> js("window.__wxErr&&__wxErr()"));
+            } finally { if (c != null) c.disconnect(); }
+        }
+    }
+    private void show(String k, String body, long at) {
+        String s = "window.__wx&&__wx('" + k + "'," + JSONObject.quote(body) + "," + at + ")";
+        runOnUiThread(() -> js(s));
+    }
+    private static String read(InputStream in) throws IOException {
+        try (InputStream i = in) {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] b = new byte[16384];
+            for (int n; (n = i.read(b)) > 0; ) { o.write(b, 0, n); if (o.size() > 2000000) throw new IOException("too big"); }
+            return o.toString("UTF-8");
+        }
+    }
     private boolean has(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
 
     private void begin() {
@@ -102,11 +169,12 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override protected void onResume() { super.onResume(); web.onResume(); if (wanted) begin(); }
     @Override protected void onPause() { end(); web.onPause(); super.onPause(); }
-    @Override protected void onDestroy() { end(); web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { end(); net.shutdownNow(); web.destroy(); super.onDestroy(); }
 
     private class Bridge {
         @JavascriptInterface public void start() { runOnUiThread(() -> { wanted = true; begin(); }); }
         @JavascriptInterface public void stop() { runOnUiThread(() -> { wanted = false; end(); }); }
+        @JavascriptInterface public void weather() { if (!net.isShutdown()) net.execute(MainActivity.this::weather); }
         @JavascriptInterface public void keepOn(boolean on) {
             runOnUiThread(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

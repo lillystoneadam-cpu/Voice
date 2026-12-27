@@ -19,12 +19,14 @@ jobs:
           gradle-version: '8.7'
       - run: gradle assembleDebug
       - run: cp app/build/outputs/apk/debug/app-debug.apk CadairTrails.apk
-      - name: Check signature and that the app has no internet access
+      - name: Check signature and permissions
         run: |
           B=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
           $B/apksigner verify --verbose CadairTrails.apk
           $B/aapt2 dump badging CadairTrails.apk | head -5
-          if $B/aapt2 dump permissions CadairTrails.apk | grep -q android.permission.INTERNET; then exit 1; fi
+          $B/aapt2 dump permissions CadairTrails.apk | sed -n "s/^uses-permission: name='\(.*\)'/\1/p" | sort > got.txt
+          printf 'android.permission.%s\n' ACCESS_COARSE_LOCATION ACCESS_FINE_LOCATION INTERNET VIBRATE > want.txt
+          diff want.txt got.txt
       - uses: actions/upload-artifact@v4
         with:
           name: CadairTrails-apk
