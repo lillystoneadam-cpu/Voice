@@ -1,0 +1,19 @@
+name: Refresh path network
+on:
+  push:
+    branches: [cadair-trails]
+    paths: [tools/network.py]
+permissions:
+  contents: read
+jobs:
+  network:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install osmium
+      - run: curl -fsSL -o wales.osm.pbf https://download.geofabrik.de/europe/united-kingdom/wales-latest.osm.pbf
+      - run: python tools/network.py wales.osm.pbf osm.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: osm
+          path: osm.json
