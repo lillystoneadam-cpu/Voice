@@ -14,3 +14,7 @@ Routes were traced from OpenStreetMap and have not been checked on the ground. C
 
 Map data © OpenStreetMap contributors, SRTM. The map images in `app/src/main/assets/m` are adapted from OpenTopoMap and shared under CC-BY-SA 3.0. Lettering: DM Sans (SIL OFL, see `trail-font-licence.txt`). Heights from Terrain Tiles.
 Weather from MET Norway (CC BY 4.0).
+
+## Roads, paths and rights of way
+
+Roads and paths are drawn live from line data, so they stay sharp at any zoom. Public footpaths, bridleways and byways follow the `designation` tag in OpenStreetMap (snapshot 27 December 2026, ODbL). Upper Fox's Path and the Stone Shoot are shown in red and are left out of the route planner.
