@@ -11,6 +11,11 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.hardware.GeomagneticField;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -41,14 +46,19 @@ import org.json.JSONObject;
  * Shows the built-in map and feeds it positions straight from the phone's own GPS.
  * The only thing fetched from the internet is the forecast for two fixed spots. The phone's position is never sent.
  */
-public class MainActivity extends Activity implements LocationListener {
+public class MainActivity extends Activity implements LocationListener, SensorEventListener {
     private static final int ASK = 7, ASK_NOTICE = 8;
     /** The screen now open, if any, so the guidance service can pass positions to it. */
     static volatile MainActivity current;
     private static final String PAGE = "file:///android_asset/index.html";
     private WebView web;
     private LocationManager lm;
-    private boolean wanted, running, visible;
+    private boolean wanted, running, visible, looking, compassPoor;
+    private SensorManager sensors;
+    private final float[] turn = new float[9];
+    private float declination = 0;
+    private double sentHead = 999, sentTilt = 999;
+    private long sentAt;
     private String pendingPlan;
     private Location held;
     private final ExecutorService net = Executors.newSingleThreadExecutor();
@@ -104,7 +114,7 @@ public class MainActivity extends Activity implements LocationListener {
                 c = (HttpURLConnection) new URL("https://api.met.no/weatherapi/locationforecast/2.0/compact?" + spot[1]).openConnection();
                 c.setConnectTimeout(12000);
                 c.setReadTimeout(12000);
-                c.setRequestProperty("User-Agent", "CadairTrails/1.4 github.com/lillystoneadam-cpu/Voice");
+                c.setRequestProperty("User-Agent", "CadairTrails/1.5 github.com/lillystoneadam-cpu/Voice");
                 String since = sp.getString(k + "Modified", null);
                 if (f.exists() && since != null) c.setRequestProperty("If-Modified-Since", since);
                 int code = c.getResponseCode();
@@ -188,6 +198,27 @@ public class MainActivity extends Activity implements LocationListener {
         lm.requestLocationUpdates(use, q, c.getMainExecutor(), to);
     }
 
+    /** Turns the compass on only while the 3D view is showing. */
+    private void listen() {
+        if (sensors == null) sensors = getSystemService(SensorManager.class);
+        sensors.unregisterListener(this);
+        Sensor q = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
+        if (looking && visible && q != null) sensors.registerListener(this, q, 33000);
+    }
+
+    @Override public void onSensorChanged(SensorEvent e) {
+        long now = System.currentTimeMillis();
+        if (now - sentAt < 40) return;
+        SensorManager.getRotationMatrixFromVector(turn, e.values);
+        double[] d = Heading.of(turn, getDisplay() == null ? 0 : getDisplay().getRotation(), declination);
+        boolean poor = compassPoor || e.values.length > 4 && e.values[4] > .6f;
+        double dh = Math.abs(((d[0] - sentHead) % 360 + 540) % 360 - 180);
+        if (dh < .4 && Math.abs(d[1] - sentTilt) < .6 && now - sentAt < 900) return;
+        sentAt = now; sentHead = d[0]; sentTilt = d[1];
+        js(String.format(Locale.ROOT, "window.__ori&&__ori(%.1f,%.1f,%b)", d[0], d[1], poor));
+    }
+    @Override public void onAccuracyChanged(Sensor x, int a) { compassPoor = a == SensorManager.SENSOR_STATUS_UNRELIABLE || a == SensorManager.SENSOR_STATUS_ACCURACY_LOW; }
+
     private void end() { lm.removeUpdates(this); running = false; }
 
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] g) {
@@ -199,6 +230,7 @@ public class MainActivity extends Activity implements LocationListener {
 
     @Override public void onLocationChanged(Location l) { fix(l); }
     void fix(Location l) {
+        declination = new GeomagneticField((float) l.getLatitude(), (float) l.getLongitude(), (float) l.getAltitude(), System.currentTimeMillis()).getDeclination();
         if (!visible) { held = l; return; }
         js(String.format(Locale.ROOT, "window.__fix&&__fix(%.7f,%.7f,%.1f,%s,%s,%d)", l.getLatitude(), l.getLongitude(),
             l.hasAccuracy() ? l.getAccuracy() : 100f,
@@ -212,8 +244,9 @@ public class MainActivity extends Activity implements LocationListener {
         super.onResume(); web.onResume(); visible = true;
         if (held != null) { Location l = held; held = null; if (System.currentTimeMillis() - l.getTime() < 60000) fix(l); }
         if (wanted) begin();
+        listen();
     }
-    @Override protected void onPause() { visible = false; end(); web.onPause(); super.onPause(); }
+    @Override protected void onPause() { visible = false; listen(); end(); web.onPause(); super.onPause(); }
     @Override protected void onDestroy() { if (current == this) current = null; end(); net.shutdownNow(); web.destroy(); super.onDestroy(); }
 
     private class Bridge {
@@ -228,6 +261,7 @@ public class MainActivity extends Activity implements LocationListener {
             getSharedPreferences("walk", MODE_PRIVATE).edit().putBoolean("voice", voice).putBoolean("wake", wake).putBoolean("lock", lock).apply();
             runOnUiThread(() -> overLock(NavService.running));
         }
+        @JavascriptInterface public void compass(boolean on) { runOnUiThread(() -> { looking = on; listen(); }); }
         /** Map tiles as text, because the 3D view may not read picture files directly. */
         @JavascriptInterface public String asset(String name) {
             if (!name.matches("m/(low|[0-2]/\\d+_\\d+)\\.webp")) return "";

@@ -2,7 +2,7 @@
 
 Offline Android walking map for Cadair Idris and Dolgellau. The map, routes and places are built in. Tap any place for the quickest route over the mapped paths.
 
-Navigation has a 3D front view and an aerial view, switched with one button. The switch also works on the lock screen.
+Navigation has a 3D front view and an aerial view, switched with one button. The switch also works on the lock screen. In 3D, the view turns with the phone's compass and names what is around you. The 3D button opens the same view without a route.
 
 While you follow a route, guidance keeps running with the screen off: it speaks, buzzes and shows the route on the lock screen.
 

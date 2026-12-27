@@ -19,8 +19,9 @@ jobs:
           gradle-version: '8.7'
       - name: Test the turn-by-turn guidance
         run: |
-          mkdir -p /tmp/t && javac -d /tmp/t app/src/main/java/uk/lillystone/cadairtrails/Engine.java tools/EngineTest.java
+          mkdir -p /tmp/t && javac -d /tmp/t app/src/main/java/uk/lillystone/cadairtrails/Engine.java app/src/main/java/uk/lillystone/cadairtrails/Heading.java tools/EngineTest.java tools/HeadingTest.java
           java -cp /tmp/t uk.lillystone.cadairtrails.EngineTest
+          java -cp /tmp/t uk.lillystone.cadairtrails.HeadingTest
       - run: gradle assembleDebug
       - run: cp app/build/outputs/apk/debug/app-debug.apk CadairTrails.apk
       - name: Check signature and permissions
