@@ -15,6 +15,7 @@ import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
@@ -101,7 +102,7 @@ public class MainActivity extends Activity implements LocationListener {
                 c = (HttpURLConnection) new URL("https://api.met.no/weatherapi/locationforecast/2.0/compact?" + spot[1]).openConnection();
                 c.setConnectTimeout(12000);
                 c.setReadTimeout(12000);
-                c.setRequestProperty("User-Agent", "CadairTrails/1.2 github.com/lillystoneadam-cpu/Voice");
+                c.setRequestProperty("User-Agent", "CadairTrails/1.3 github.com/lillystoneadam-cpu/Voice");
                 String since = sp.getString(k + "Modified", null);
                 if (f.exists() && since != null) c.setRequestProperty("If-Modified-Since", since);
                 int code = c.getResponseCode();
@@ -216,6 +217,16 @@ public class MainActivity extends Activity implements LocationListener {
         @JavascriptInterface public void opts(boolean voice, boolean wake, boolean lock) {
             getSharedPreferences("walk", MODE_PRIVATE).edit().putBoolean("voice", voice).putBoolean("wake", wake).putBoolean("lock", lock).apply();
             runOnUiThread(() -> overLock(NavService.running));
+        }
+        /** Map tiles as text, because the 3D view may not read picture files directly. */
+        @JavascriptInterface public String asset(String name) {
+            if (!name.matches("m/(low|[0-2]/\\d+_\\d+)\\.webp")) return "";
+            try (InputStream in = getAssets().open(name)) {
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                byte[] b = new byte[16384];
+                for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
+                return Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP);
+            } catch (IOException e) { return ""; }
         }
         @JavascriptInterface public void weather() { if (!net.isShutdown()) net.execute(MainActivity.this::weather); }
         @JavascriptInterface public void keepOn(boolean on) {
