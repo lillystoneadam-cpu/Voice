@@ -73,7 +73,7 @@ public class NavService extends Service implements LocationListener {
             engine = new Engine(plan);
             startForeground(ID, build("straight", "Finding your position", "Route to " + engine.name), ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
             lm.removeUpdates(this);
-            lm.requestLocationUpdates(lm.hasProvider(LocationManager.GPS_PROVIDER) ? LocationManager.GPS_PROVIDER : LocationManager.FUSED_PROVIDER, 2000, 0, this, Looper.getMainLooper());
+            MainActivity.follow(this, lm, this, 1500);
         } catch (RuntimeException e) { finish(true); return START_NOT_STICKY; }
         if (cpu == null) {
             cpu = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "CadairTrails:nav");

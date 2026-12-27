@@ -6,6 +6,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -13,6 +14,7 @@ import android.graphics.Color;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.location.LocationRequest;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Base64;
@@ -102,7 +104,7 @@ public class MainActivity extends Activity implements LocationListener {
                 c = (HttpURLConnection) new URL("https://api.met.no/weatherapi/locationforecast/2.0/compact?" + spot[1]).openConnection();
                 c.setConnectTimeout(12000);
                 c.setReadTimeout(12000);
-                c.setRequestProperty("User-Agent", "CadairTrails/1.3 github.com/lillystoneadam-cpu/Voice");
+                c.setRequestProperty("User-Agent", "CadairTrails/1.4 github.com/lillystoneadam-cpu/Voice");
                 String since = sp.getString(k + "Modified", null);
                 if (f.exists() && since != null) c.setRequestProperty("If-Modified-Since", since);
                 int code = c.getResponseCode();
@@ -151,9 +153,7 @@ public class MainActivity extends Activity implements LocationListener {
                 Location l = lm.getLastKnownLocation(p);
                 if (l != null && System.currentTimeMillis() - l.getTime() < 60000) onLocationChanged(l);
             }
-            // GPS alone, so a rough network position never replaces a good one on the hill.
-            String use = lm.hasProvider(LocationManager.GPS_PROVIDER) ? LocationManager.GPS_PROVIDER : LocationManager.FUSED_PROVIDER;
-            lm.requestLocationUpdates(use, 2000, 0, this);
+            follow(this, lm, this, 1000);
             running = true;
         } catch (SecurityException | IllegalArgumentException e) { js("window.__locErr&&__locErr(1)"); }
     }
@@ -176,6 +176,16 @@ public class MainActivity extends Activity implements LocationListener {
     /** Called by the service when guidance ends, for example from the lock screen Stop button. */
     void navStopped() {
         runOnUiThread(() -> { overLock(false); js("window.__navStopped&&__navStopped()"); if (wanted && visible) begin(); });
+    }
+
+    /**
+     * Asks for the phone's best position. The fused source blends GPS with the motion sensors and nearby Wi-Fi,
+     * which is steadier than raw GPS among buildings, trees and cliffs.
+     */
+    static void follow(Context c, LocationManager lm, LocationListener to, long ms) {
+        LocationRequest q = new LocationRequest.Builder(ms).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).setMinUpdateIntervalMillis(ms).build();
+        String use = lm.hasProvider(LocationManager.FUSED_PROVIDER) ? LocationManager.FUSED_PROVIDER : LocationManager.GPS_PROVIDER;
+        lm.requestLocationUpdates(use, q, c.getMainExecutor(), to);
     }
 
     private void end() { lm.removeUpdates(this); running = false; }

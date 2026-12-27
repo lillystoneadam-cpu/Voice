@@ -2,6 +2,8 @@
 
 Offline Android walking map for Cadair Idris and Dolgellau. The map, routes and places are built in. Tap any place for the quickest route over the mapped paths.
 
+Navigation has a 3D front view and an aerial view, switched with one button. The switch also works on the lock screen.
+
 While you follow a route, guidance keeps running with the screen off: it speaks, buzzes and shows the route on the lock screen.
 
 The internet is used only for the weather: MET Norway's forecast for the summit and Dolgellau. The phone's location is never sent.
