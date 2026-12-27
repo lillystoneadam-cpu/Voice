@@ -18,3 +18,13 @@ Weather from MET Norway (CC BY 4.0).
 ## Roads, paths and rights of way
 
 Roads and paths are drawn live from line data, so they stay sharp at any zoom. Public footpaths, bridleways and byways follow the `designation` tag in OpenStreetMap (snapshot 27 December 2026, ODbL). Upper Fox's Path and the Stone Shoot are shown in red and are left out of the route planner.
+
+## Maps for the rest of the UK
+
+The Maps tab downloads a map of about 12 km across (4 to 6 km in cities) for any place in the UK and keeps it on the phone. `uk.js` turns the data into the same shape as the built-in map.
+
+- Paths, roads, water, woods and places: OpenStreetMap (ODbL), one request per map through a public Overpass server, with two backups. Requests carry the app's own User-Agent. Please do not use this for bulk downloads.
+- Heights: Terrain Tiles on AWS, zoom 12.
+- Place search: Nominatim, only when Find is pressed.
+- Scrambles, climbs, tidal paths and tagged hazards are drawn in red and left out of the route planner. Steep paths and paths beside cliffs carry a warning.
+- Requests use a rounded map centre, not the phone's exact position. `MainActivity.HOSTS` lists every server a map may come from.

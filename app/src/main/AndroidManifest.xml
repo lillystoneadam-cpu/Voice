@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- INTERNET is used only for the weather forecast at two fixed spots. The map is built in and the phone's location is never sent. -->
+<!-- INTERNET is used for the weather forecast and for maps the user asks to download. The phone's exact location is never sent. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
