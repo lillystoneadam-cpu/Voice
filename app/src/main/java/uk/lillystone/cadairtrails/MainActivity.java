@@ -114,7 +114,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
                 c = (HttpURLConnection) new URL("https://api.met.no/weatherapi/locationforecast/2.0/compact?" + spot[1]).openConnection();
                 c.setConnectTimeout(12000);
                 c.setReadTimeout(12000);
-                c.setRequestProperty("User-Agent", "CadairTrails/1.5 github.com/lillystoneadam-cpu/Voice");
+                c.setRequestProperty("User-Agent", "CadairTrails/1.6 github.com/lillystoneadam-cpu/Voice");
                 String since = sp.getString(k + "Modified", null);
                 if (f.exists() && since != null) c.setRequestProperty("If-Modified-Since", since);
                 int code = c.getResponseCode();
