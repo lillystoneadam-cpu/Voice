@@ -1,11 +1,9 @@
-# Phrase Machine
+# Cadair Trails
 
-Random phrase generator with 120 character voices, using your phone's own text-to-speech voices (accents, pitch and speed).
+Offline Android walking map for Cadair Idris and Dolgellau. The map, routes and places are built in, and the app has no internet permission.
 
-## Get the APK
-1. Create a new empty repository on GitHub (e.g. `Phrase-Machine`).
-2. Upload everything in this folder to it (keep the `.github` folder).
-3. Open the **Actions** tab; the "Build APK" run starts on its own (or press *Run workflow*).
-4. When it's green, open **Releases** and download `PhraseMachine.apk` on your phone, then install it.
+Pushing to this branch builds `CadairTrails.apk` and attaches it to a release.
 
-For more accents, install extra voices in Android: Settings > Accessibility > Text-to-speech > Speech Services by Google > Install voice data.
+Routes were traced from OpenStreetMap and have not been checked on the ground. Carry a paper map and compass.
+
+Map data © OpenStreetMap contributors, SRTM. Map style © OpenTopoMap (CC-BY-SA 3.0). Heights from Terrain Tiles.

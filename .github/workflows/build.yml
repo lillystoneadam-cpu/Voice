@@ -1,6 +1,7 @@
 name: Build APK
 on:
   push:
+    branches: [cadair-trails]
   workflow_dispatch:
 permissions:
   contents: write
@@ -17,13 +18,20 @@ jobs:
         with:
           gradle-version: '8.7'
       - run: gradle assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk PhraseMachine.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk CadairTrails.apk
+      - name: Check signature and that the app has no internet access
+        run: |
+          B=$(ls -d $ANDROID_HOME/build-tools/* | tail -1)
+          $B/apksigner verify --verbose CadairTrails.apk
+          $B/aapt2 dump badging CadairTrails.apk | head -5
+          if $B/aapt2 dump permissions CadairTrails.apk | grep -q android.permission.INTERNET; then exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: PhraseMachine-apk
-          path: PhraseMachine.apk
+          name: CadairTrails-apk
+          path: CadairTrails.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Phrase Machine build ${{ github.run_number }}
-          files: PhraseMachine.apk
+          tag_name: cadair-trails-${{ github.run_number }}
+          name: Cadair Trails build ${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          files: CadairTrails.apk
