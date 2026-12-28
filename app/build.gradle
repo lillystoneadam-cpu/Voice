@@ -7,7 +7,7 @@ android {
         minSdk 31
         targetSdk 34
         versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
-        versionName '2.0'
+        versionName '3.0'
     }
     signingConfigs {
         fixed { storeFile file('cadair.keystore'); storePassword 'cadair123'; keyAlias 'cadair'; keyPassword 'cadair123' }

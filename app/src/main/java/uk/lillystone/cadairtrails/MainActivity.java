@@ -67,7 +67,7 @@ public class MainActivity extends Activity implements LocationListener, SensorEv
     private String pendingPlan;
     private Location held;
     private final ExecutorService net = Executors.newSingleThreadExecutor();
-    private static final String AGENT = "CadairTrails/2.0 (personal walking app; github.com/lillystoneadam-cpu/Voice)";
+    private static final String AGENT = "CadairTrails/3.0 (personal walking app; github.com/lillystoneadam-cpu/Voice)";
     /** The only places maps may come from. */
     private static final Set<String> HOSTS = Set.of("ovp.dresel.systems", "overpass.private.coffee", "overpass.atownsend.org.uk",
         "s3.amazonaws.com", "nominatim.openstreetmap.org");

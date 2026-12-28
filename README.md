@@ -28,3 +28,10 @@ The Maps tab downloads a map of about 12 km across (4 to 6 km in cities) for any
 - Place search: Nominatim, only when Find is pressed.
 - Scrambles, climbs, tidal paths and tagged hazards are drawn in red and left out of the route planner. Steep paths and paths beside cliffs carry a warning.
 - Requests use a rounded map centre, not the phone's exact position. `MainActivity.HOSTS` lists every server a map may come from.
+
+## 3.0
+
+- Detailed drawing made on the phone: ground types, woodland, fields, walls, hedges, buildings, cliffs and finer hill shading.
+- 48 map symbols (`icons.js`), names for woods, moors, streams and streets, and an information card for places and paths.
+- Layers button, with optional contour lines and steep-ground shading.
+- The built-in Cadair Idris map fetches its detail once, on first start with a signal. Its checked paths and blocked gullies stay as they were.
